@@ -34,6 +34,7 @@
 - [How It Works](#how-it-works)
 - [Deployment](#deployment)
 - [Development](#development)
+- [Roadmap](#roadmap)
 - [License](#license)
 
 ## Project Overview
@@ -81,6 +82,8 @@ riff/
 ├── riff.desktop                # Optional Linux desktop entry
 ├── README.md                   # English documentation
 ├── README.ru.md                # Russian documentation
+├── ROADMAP.md                  # Phased plan for the project
+├── AGENTS.md                   # Guidelines for coding agents
 └── LICENSE                     # MIT license
 ```
 
@@ -183,6 +186,10 @@ Before committing, manually check:
 2. Start `setInterval`, run `console.log('fresh')`, and confirm that only `fresh` remains.
 3. Throw inside `setTimeout` and check that the reported line matches the editor.
 4. Reload the page and confirm that the buffer is restored.
+
+## Roadmap
+
+The next steps are tracked in [ROADMAP.md](ROADMAP.md): runtime safety, shareable links, a real object inspector, and the event-loop timeline that gives Riff its identity. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 
