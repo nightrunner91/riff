@@ -80,7 +80,8 @@ riff/
 ├── index.html                  # Complete application
 ├── assets/
 │   ├── icon.svg                # Riff icon
-│   └── preview.png             # README preview
+│   ├── preview.png             # README preview
+│   └── og.png                  # Social preview card (Open Graph)
 ├── .github/workflows/
 │   └── release.yml             # GitHub Releases only, no deployment
 ├── .vercelignore               # Keeps docs and launcher files out of the site

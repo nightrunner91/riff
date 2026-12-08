@@ -66,7 +66,7 @@ The goal of this phase is that the public page survives real users and looks int
 
 ### First impression
 
-- [ ] **Fix document metadata.**
+- [x] **Fix document metadata.**
   - `<html lang="en">` to match the UI language.
   - Add `description`, `og:title`, `og:description`, `og:image`, `twitter:card`.
   - Acceptance: pasting the live URL into a chat renders a meaningful preview card.

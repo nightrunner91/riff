@@ -80,7 +80,8 @@ riff/
 ├── index.html                  # Полное приложение
 ├── assets/
 │   ├── icon.svg                # Иконка Riff
-│   └── preview.png             # Превью для README
+│   ├── preview.png             # Превью для README
+│   └── og.png                  # Карточка предпросмотра (Open Graph)
 ├── .github/workflows/
 │   └── release.yml             # Только GitHub Releases, без деплоя
 ├── .vercelignore               # Не пускает доки и launcher в сайт
