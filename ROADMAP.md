@@ -1,10 +1,16 @@
 # Riff — Roadmap
 
-This file is the working plan for making Riff a tool that is worth deploying and showing to people.
+Riff is a general-purpose JavaScript playground: paste any snippet, run it, read the result. It is not tied to one topic, library or language feature.
 
-**North star:** a single-file JavaScript playground that needs no build, no network and no account, and that shows *how* the code runs — not just what it printed.
+**North star:** a single-file JavaScript playground that needs no build, no network and no account — it opens instantly, works offline, and gives better feedback than a plain console dump.
 
-**Identity:** Riff is an event-loop microscope. Everything else stays small, fast and dependency-free. See [Non-goals](#non-goals) before adding anything.
+**Positioning:**
+
+- **For:** quick experiments, interview prep, teaching a concept, debugging a tricky promise chain, trying a one-liner on a locked-down or air-gapped machine.
+- **Not:** a full IDE, a cloud notebook, or a replacement for DevTools when you need breakpoints and network inspection.
+- **The constraint is the product:** one file, zero dependencies, offline, no sign-up. Do not trade it away for features.
+
+Feedback quality is where Riff can be better than `textarea + eval`: a real inspector instead of flattened strings, timing and execution phases, shareable links. All of it stays general-purpose.
 
 ## How to use this file
 
@@ -22,7 +28,7 @@ The goal of this phase is that the public page survives real users and looks int
 
 ### Runtime safety
 
-- [ ] **Run snippets in a Web Worker with a hard timeout.**
+- [x] **Run snippets in a Web Worker with a hard timeout.**
   - Acceptance: `while (true) {}` does not freeze the page; execution is terminated after ~3 s with a clear message.
   - Acceptance: a `Stop` button appears while a snippet is running and actually stops it.
   - Keep browser semantics: microtasks, timers, `queueMicrotask`, top-level `await`, `fetch`.
@@ -40,9 +46,15 @@ The goal of this phase is that the public page survives real users and looks int
   - Acceptance: "Copy link" produces a URL that restores the exact code in a new tab, with no server involved.
   - Acceptance: restoring a link does not overwrite the local buffer until the user runs or edits.
 
-- [ ] **Deploy only the site.**
-  - Change the Pages artifact to `index.html`, `assets/icon.svg` and any PWA files.
-  - Acceptance: the published site contains no `README*`, `run.sh`, `.github/`, `ROADMAP.md` or scratch files.
+- [ ] **Move deployment from GitHub Pages to Vercel.**
+  - Project settings: framework preset "Other", no build command, output directory is the repository root; production branch is `main`.
+  - Add `.vercelignore` so docs, launcher scripts, workflows and scratch files are not published (`README*`, `ROADMAP.md`, `AGENTS.md`, `run.sh`, `riff.desktop`, `.github/`, `assets/test.js`).
+  - Add `vercel.json` only if a concrete setting requires it; a plain static `index.html` needs no build.
+  - Remove `.github/workflows/pages.yml` and disable Pages in repository settings.
+  - Update both READMEs: deployment section, tech-stack table, badges and the live URL. Replace the GitHub Pages badge with a Vercel one.
+  - Acceptance: the production URL serves `index.html`; `/README.md` and `/ROADMAP.md` return 404.
+  - Acceptance: pushing a branch produces a Vercel preview deployment.
+  - Acceptance: no GitHub Pages workflow or Pages dependency remains.
 
 - [ ] **Portable local launcher.**
   - Remove absolute `/home/...` paths from `run.sh` and `riff.desktop`; resolve the script directory instead.
@@ -65,7 +77,7 @@ The goal of this phase is that the public page survives real users and looks int
 
 - [ ] **Add a smoke test in CI.**
   - One Playwright test: type code, run, assert the exact console order; assert a thrown error maps to the right line.
-  - Add the job to GitHub Actions, separate from deployment.
+  - Add the job to GitHub Actions, separate from deployment (tests stay on GitHub, hosting moves to Vercel).
   - Acceptance: a broken console or run pipeline fails CI.
 
 ---
@@ -86,7 +98,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Acceptance: snippets survive reload and can be opened without touching the last buffer.
 
 - [ ] **Curated examples.**
-  - 8–10 snippets with a one-line "what to notice": event-loop order, promise chains, closures, array methods, `fetch` + `AbortController`, debounce, regex named groups, generators, `Intl`, `structuredClone`.
+  - 8–10 general snippets with a one-line "what to notice": promise chains, closures, array methods, `fetch` + `AbortController`, debounce, regex named groups, generators, `Intl`, `structuredClone`, microtask ordering.
   - Acceptance: examples are reachable from the UI and double as onboarding.
 
 - [ ] **Export.**
@@ -103,27 +115,25 @@ The goal of this phase is that the public page survives real users and looks int
 
 ---
 
-## Phase 3 — The identity
+## Phase 3 — Depth, not a niche
 
-This is the phase that makes Riff different from every other playground. Do not skip Phase 1 to get here.
+These features make the feedback loop richer. They are optional modes, not the identity of the product: the default experience must stay a general-purpose JavaScript playground.
 
-- [ ] **Tag every console line with its phase.**
-  - `sync` / `microtask` / `timer` / `interval` / `raf`, plus `+N ms` since run start.
+- [ ] **Optional execution insight.**
+  - Add a toggle that tags console lines with `sync` / `microtask` / `timer` / `interval` / `raf` and `+N ms` since run start.
   - Implementation: wrap `queueMicrotask`, `Promise.prototype.then`, `setTimeout`, `setInterval`, `requestAnimationFrame` and set a phase flag for the duration of each callback.
-  - Acceptance: the sample snippet renders phases that match the real execution order.
+  - Acceptance: with the toggle off, the UI and output are exactly as they are today.
+  - Acceptance: with it on, the sample snippet renders phases that match the real execution order.
 
-- [ ] **Timeline view.**
+- [ ] **Timeline view inside the insight mode.**
   - Lanes per phase, one dot per log, positioned by timestamp.
-  - Acceptance: ordering is readable at a glance without reading the text log.
-
-- [ ] **Attribution.**
   - On hover, show what scheduled the callback (`.then` at line 7, `setTimeout` at line 9).
-  - Acceptance: each async line can be traced to a source line in the editor.
+  - Acceptance: ordering is readable at a glance, and each async line can be traced to an editor line.
 
 - [ ] **Presentation.**
-  - Replace the static README screenshot with a 10-second GIF of the timeline.
+  - Replace the static README screenshot with a 10-second GIF of the core loop: type, run, inspect.
   - Rewrite the README around "Why / For whom / What it isn't", with a short honest comparison to DevTools, CodePen and RunJS.
-  - Acceptance: a reader understands the point of the project in under 30 seconds.
+  - Acceptance: a reader understands what Riff is and is not in under 30 seconds, without being told it is about one topic.
 
 ---
 
@@ -133,14 +143,15 @@ Do not add these without an explicit decision to change the project's identity:
 
 - accounts, backend, database, cloud sync;
 - React, Vite, Monaco, TypeScript build step, npm runtime dependencies;
+- making Riff a course, a single-topic teaching tool, or a plugin platform;
 - features that only exist to lengthen the feature list.
 
 The single-file, no-build, offline, zero-dependency nature is the product. Protect it.
 
 ## Definition of done for a public launch
 
-- Phase 1 complete.
-- The demo GIF shows the event-loop timeline (Phase 3, first item at minimum).
+- Phase 1 complete, including the Vercel migration.
+- The demo GIF shows a normal snippet being written, run and inspected.
 - CI is green, including the smoke test.
 - The live page has a working preview card and a share link round-trip.
 - README explains the niche and what the project deliberately does not do.

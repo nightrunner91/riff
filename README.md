@@ -41,7 +41,7 @@
 
 Riff is a small browser-based JavaScript playground. The page has exactly two working areas: a code editor on top and an output console below. Write a snippet, press `Run` or `Ctrl+Enter`, and read the result without opening DevTools.
 
-Riff is designed for one short feedback loop: change a line, run the code, and see what the browser actually does. Every run starts in a fresh sandbox, so timers and pending tasks from the previous run do not leak into the next result.
+Riff is designed for one short feedback loop: change a line, run the code, and see what the browser actually does. Every run starts in a fresh Web Worker, so timers and pending tasks from the previous run do not leak into the next result.
 
 The live version is available at [nightrunner91.github.io/riff](https://nightrunner91.github.io/riff/).
 
@@ -49,8 +49,11 @@ The live version is available at [nightrunner91.github.io/riff](https://nightrun
 
 - **Editor and console in one page** — the UI includes a code editor above and a dedicated log panel below.
 - **No DevTools required** — `console.log()`, `console.warn()`, `console.error()` and runtime errors appear in the built-in console.
-- **Fresh event loop on every run** — a new sandbox removes intervals, timers and pending tasks from the previous attempt.
-- **Browser JavaScript semantics** — microtasks, timers, `queueMicrotask`, top-level `await` and basic DOM APIs run in a browser realm.
+- **Fresh event loop on every run** — a new Web Worker removes intervals, timers and pending tasks from the previous attempt.
+- **Hard safety limit** — infinite loops and never-settling promises are terminated after 3 seconds with a clear message.
+- **Stop button** — while a snippet is running, `Stop` terminates it immediately and the page stays responsive.
+- **Browser JavaScript semantics** — microtasks, timers, `queueMicrotask`, top-level `await` and `fetch` (including relative URLs) run in a worker.
+- **No DOM access** — `document`, `window` and browser UI APIs are unavailable inside the worker.
 - **Readable output** — multiple arguments, objects, arrays, `Map`, `Set`, dates, functions and errors are formatted as text.
 - **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
@@ -62,7 +65,7 @@ The live version is available at [nightrunner91.github.io/riff](https://nightrun
 | Area | Technology |
 |---|---|
 | UI | HTML, CSS and vanilla JavaScript |
-| Code execution | Sandboxed `iframe` with `srcdoc` |
+| Code execution | Sandboxed Web Worker created from a Blob URL |
 | Communication | `postMessage` |
 | Persistence | Browser `localStorage` |
 | Hosting | GitHub Pages |
@@ -131,6 +134,8 @@ The launcher is a convenience for local use only. The primary version of Riff is
 
 The console is cleared before every run. Change the code and run it again to replace the previous result.
 
+Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
+
 ### Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -155,14 +160,14 @@ The saved buffer belongs to the browser profile and is not shared between users 
 
 ## How It Works
 
-1. `run()` clears the console and creates a new run token.
-2. The app writes a new `srcdoc` document into a `sandbox="allow-scripts"` iframe.
-3. Replacing the iframe document destroys the previous document and its timers.
-4. The runner patches `console.*` and sends formatted records to the parent page with `postMessage`.
-5. User code runs inside an async wrapper, which enables top-level `await`.
-6. Errors are formatted inside the sandbox and their stack frames are mapped back to editor lines.
+1. `run()` clears the console and creates a fresh Web Worker from a Blob URL.
+2. The worker patches `console.*` and sends formatted records to the page with `postMessage`.
+3. User code runs inside an async wrapper, which enables top-level `await`.
+4. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.
+5. Errors are formatted inside the worker and their stack frames are mapped back to editor lines.
+6. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
 
-The sandbox cannot access the parent page, the clipboard or the user's filesystem. The app itself is static; code is executed in the visitor's browser, not on a server.
+The worker cannot access the parent page, its DOM, `localStorage`, the clipboard or the user's filesystem. DOM APIs such as `document` and `window` do not exist inside the worker. The app itself is static; code is executed in the visitor's browser, not on a server.
 
 ## Deployment
 
@@ -183,13 +188,14 @@ Edit `index.html` and reload the page. There is no build step.
 Before committing, manually check:
 
 1. Run the event-loop example and compare the output order.
-2. Start `setInterval`, run `console.log('fresh')`, and confirm that only `fresh` remains.
-3. Throw inside `setTimeout` and check that the reported line matches the editor.
-4. Reload the page and confirm that the buffer is restored.
+2. Run `while (true) {}` and confirm that the page stays responsive, `Stop` appears and a timeout message arrives after about 3 seconds.
+3. Run an infinite `setInterval` and press `Stop`; confirm that output stops and `Stop` disappears.
+4. Throw inside `setTimeout` and check that the reported line matches the editor.
+5. Reload the page and confirm that the buffer is restored.
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md): runtime safety, shareable links, a real object inspector, and the event-loop timeline that gives Riff its identity. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md): runtime safety, shareable links, a real object inspector, and a move to Vercel hosting. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 

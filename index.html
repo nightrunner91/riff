@@ -101,6 +101,13 @@
 
   .btn.ghost:active { background: #45454c; }
 
+  .btn:disabled {
+    opacity: .5;
+    cursor: default;
+  }
+
+  .btn.accent:disabled:hover { background: var(--accent); }
+
   .tip {
     display: flex;
     align-items: center;
@@ -329,18 +336,6 @@
 
   .card .btn.danger:hover { background: #f0645c; }
 
-  /* ---------- sandbox ---------- */
-
-  #sandbox {
-    position: fixed;
-    left: 0;
-    bottom: 0;
-    width: 1px;
-    height: 1px;
-    opacity: .01;
-    border: 0;
-    pointer-events: none;
-  }
 </style>
 </head>
 <body>
@@ -353,9 +348,10 @@
 
 <div id="toolbar">
   <button id="run" class="btn accent" title="Run (Ctrl+Enter)">Run</button>
+  <button id="stop" class="btn ghost" hidden title="Stop execution">Stop</button>
   <button id="clear" class="btn ghost" title="Reset editor and console">Reset</button>
   <span class="grow"></span>
-  <span class="tip">Tip: <kbd>Ctrl</kbd> + <kbd>Enter</kbd> also runs</span>
+  <span class="tip">3 s limit · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs</span>
 </div>
 
 <div id="gutter" title="drag to resize"></div>
@@ -373,28 +369,26 @@
   </div>
 </div>
 
-<iframe id="sandbox" sandbox="allow-scripts" title="run sandbox"></iframe>
-
 <script>
 /* =====================================================================
    Riff — a two-pane JS scratchpad: editor + console.
-   Code runs in a fresh sandboxed iframe on every run, so each run gets
-   a clean event loop (no timers leaking between runs).
+   Code runs in a fresh Web Worker on every run, so each run gets a clean
+   event loop and an infinite loop can be terminated from the main thread.
    ===================================================================== */
 
-/* Runs inside the sandboxed iframe. Must stay self-contained:
-   the function is serialized with toString() and injected into srcdoc. */
-function childMain() {
+/* Runs inside the worker. Must stay self-contained:
+   the function is serialized with toString() and loaded from a Blob URL. */
+function workerMain() {
   'use strict';
 
   var send = function (level, text) {
     try {
-      window.parent.postMessage({ drill: 1, kind: 'log', level: level, text: String(text) }, '*');
+      self.postMessage({ riff: 1, kind: 'log', level: level, text: String(text) });
     } catch (e) { /* ignore */ }
   };
 
   var clear = function () {
-    try { window.parent.postMessage({ drill: 1, kind: 'clear' }, '*'); } catch (e) { /* ignore */ }
+    try { self.postMessage({ riff: 1, kind: 'clear' }); } catch (e) { /* ignore */ }
   };
 
   /* User code is evaluated inside a one-line async wrapper, so engine line
@@ -412,7 +406,7 @@ function childMain() {
       var line = raw.trim();
       if (line.indexOf('at ') !== 0) return;
       line = line.replace(/eval at .*?\), /, '');
-      if (line.indexOf('about:srcdoc') !== -1) return;
+      if (line.indexOf('blob:') !== -1) return;
       line = line.replace(/<anonymous>/g, 'your-code');
 
       var found = /your-code:(\d+):(\d+)/.exec(line);
@@ -556,21 +550,100 @@ function childMain() {
 
   console.clear = clear;
 
-  window.addEventListener('error', function (event) {
+  self.addEventListener('error', function (event) {
+    if (event && event.preventDefault) event.preventDefault();
     send('error', event && event.error ? errorText(event.error) : String(event.message));
   });
 
-  window.addEventListener('unhandledrejection', function (event) {
+  self.addEventListener('unhandledrejection', function (event) {
     send('error', 'Uncaught (in promise) ' + anyText(event.reason));
   });
 
+  /* A Blob worker has no useful base URL, so relative fetch paths would
+     fail to parse. Resolve them against the page URL sent by the parent. */
+  var baseURL = self.location.href;
+  var nativeFetch = self.fetch;
+
+  self.fetch = function (input, init) {
+    if (typeof input === 'string') {
+      try { input = new URL(input, baseURL).href; } catch (e) { /* let fetch report it */ }
+    }
+    return nativeFetch.call(self, input, init);
+  };
+
+  /* The parent terminates this worker after the run budget anyway. The
+     bookkeeping below only decides when the snippet has gone idle, so the
+     Stop button can disappear without waiting for the full timeout. */
+  var settled = false;
+  var idleSent = false;
+  var liveTimeouts = new Set();
+  var liveIntervals = new Set();
+
+  var nativeSetTimeout = self.setTimeout;
+  var nativeClearTimeout = self.clearTimeout;
+  var nativeSetInterval = self.setInterval;
+  var nativeClearInterval = self.clearInterval;
+
+  function announceIdle() {
+    if (!settled || idleSent || liveTimeouts.size || liveIntervals.size) return;
+    idleSent = true;
+    nativeSetTimeout.call(self, function () {
+      self.postMessage({ riff: 1, kind: 'done' });
+    }, 0);
+  }
+
+  self.setTimeout = function (fn, delay) {
+    var extra = Array.prototype.slice.call(arguments, 2);
+    var id;
+    var wrapped = function () {
+      liveTimeouts.delete(id);
+      try {
+        if (typeof fn === 'function') return fn.apply(this, arguments);
+        return (0, eval)(String(fn));
+      } finally {
+        announceIdle();
+      }
+    };
+    id = nativeSetTimeout.apply(self, [wrapped, delay].concat(extra));
+    liveTimeouts.add(id);
+    return id;
+  };
+
+  self.clearTimeout = function (id) {
+    liveTimeouts.delete(id);
+    nativeClearTimeout.call(self, id);
+    announceIdle();
+  };
+
+  self.setInterval = function (fn, delay) {
+    var extra = Array.prototype.slice.call(arguments, 2);
+    var wrapped = function () {
+      try {
+        if (typeof fn === 'function') return fn.apply(this, arguments);
+        return (0, eval)(String(fn));
+      } finally {
+        announceIdle();
+      }
+    };
+    var id = nativeSetInterval.apply(self, [wrapped, delay].concat(extra));
+    liveIntervals.add(id);
+    return id;
+  };
+
+  self.clearInterval = function (id) {
+    liveIntervals.delete(id);
+    nativeClearInterval.call(self, id);
+    announceIdle();
+  };
+
   var started = false;
 
-  window.addEventListener('message', function (event) {
+  self.onmessage = function (event) {
     var data = event.data;
-    if (!data || data.drill !== 'code' || started) return;
+    if (!data || data.riff !== 1 || data.kind !== 'code' || started) return;
     started = true;
 
+    if (data.base) baseURL = String(data.base);
     userLines = String(data.code).split('\n').length;
 
     var task;
@@ -579,15 +652,22 @@ function childMain() {
       task = (0, eval)('(async () => {\n' + data.code + '\n})')();
     } catch (error) {
       send('error', errorText(error));
+      settled = true;
+      announceIdle();
       return;
     }
 
-    Promise.resolve(task).catch(function (error) {
+    Promise.resolve(task).then(function () {
+      settled = true;
+      announceIdle();
+    }, function (error) {
+      settled = true;
       send('error', anyText(error));
+      announceIdle();
     });
-  });
+  };
 
-  window.parent.postMessage({ drill: 1, kind: 'ready', token: window.__drillToken }, '*');
+  self.postMessage({ riff: 1, kind: 'ready' });
 }
 
 (function () {
@@ -599,8 +679,8 @@ function childMain() {
   var outEl = document.getElementById('out');
   var consoleEl = document.getElementById('console');
   var editorEl = document.getElementById('editor');
-  var sandboxEl = document.getElementById('sandbox');
   var runButton = document.getElementById('run');
+  var stopButton = document.getElementById('stop');
   var clearButton = document.getElementById('clear');
   var modalEl = document.getElementById('modal');
 
@@ -771,6 +851,7 @@ function childMain() {
   }
 
   function clearEverything() {
+    haltWorker();
     codeEl.value = '';
     store.set(K_CODE, '');
     clearConsole();
@@ -781,57 +862,124 @@ function childMain() {
 
   /* ---------------- run ---------------- */
 
-  var pendingCode = null;
+  var RUN_TIMEOUT = 3000;
+  var workerURL = null;
+  var activeWorker = null;
+  var runTimer = null;
+  var running = false;
+  var activeSettled = false;
   var runToken = 0;
-  var accepting = true;
 
-  function bootSandbox() {
-    var open = '<scr' + 'ipt>';
-    var close = '</scr' + 'ipt>';
-    sandboxEl.srcdoc = '<!doctype html><meta charset="utf-8">' +
-      open + 'window.__drillToken=' + runToken + ';' + close +
-      open + '(' + childMain.toString() + ')();' + close;
+  function updateRunControls() {
+    runButton.disabled = running;
+    stopButton.hidden = !running;
+  }
+
+  function haltWorker() {
+    if (runTimer !== null) {
+      clearTimeout(runTimer);
+      runTimer = null;
+    }
+
+    if (activeWorker) {
+      try { activeWorker.terminate(); } catch (e) { /* ignore */ }
+      activeWorker = null;
+    }
+
+    running = false;
+    activeSettled = false;
+    updateRunControls();
+  }
+
+  function workerSourceURL() {
+    if (workerURL) return workerURL;
+    workerURL = URL.createObjectURL(new Blob(
+      ['(', workerMain.toString(), ')();'],
+      { type: 'text/javascript' }
+    ));
+    return workerURL;
   }
 
   function run() {
-    if (!modalEl.hidden) return;
+    if (!modalEl.hidden || running) return;
 
     var code = codeEl.value;
 
     store.set(K_CODE, code);
+    haltWorker();
     clearConsole();
-    accepting = false;
 
-    runToken += 1;
-    pendingCode = code;
-    bootSandbox();
+    var worker;
+
+    try {
+      worker = new Worker(workerSourceURL());
+    } catch (error) {
+      addLine('error', 'Could not start the execution worker: ' +
+        ((error && error.message) || String(error)));
+      return;
+    }
+
+    activeWorker = worker;
+    running = true;
+    activeSettled = false;
+    updateRunControls();
+
+    var token = ++runToken;
+
+    worker.onmessage = function (event) {
+      if (worker !== activeWorker) return;
+
+      var data = event.data;
+      if (!data || data.riff !== 1) return;
+
+      if (data.kind === 'ready') {
+        worker.postMessage({ riff: 1, kind: 'code', code: code, base: location.href });
+        return;
+      }
+
+      if (data.kind === 'clear') {
+        clearConsole();
+        return;
+      }
+
+      if (data.kind === 'log') {
+        addLine(data.level, data.text);
+        return;
+      }
+
+      if (data.kind === 'done') {
+        running = false;
+        activeSettled = true;
+        updateRunControls();
+      }
+    };
+
+    worker.onerror = function (event) {
+      if (worker !== activeWorker) return;
+      if (event && event.preventDefault) event.preventDefault();
+      var message = event && event.message ? String(event.message) : 'unknown error';
+      addLine('error', 'Execution worker failed: ' + message);
+      haltWorker();
+    };
+
+    runTimer = setTimeout(function () {
+      if (token !== runToken || !activeWorker) return;
+
+      var timedOut = !activeSettled;
+      haltWorker();
+
+      if (timedOut) {
+        addLine('error', 'Execution timed out after 3 s. The snippet was stopped.');
+      }
+    }, RUN_TIMEOUT);
   }
 
-  window.addEventListener('message', function (event) {
-    if (event.source !== sandboxEl.contentWindow) return;
-
-    var data = event.data;
-    if (!data || data.drill !== 1) return;
-
-    if (data.kind === 'ready') {
-      if (data.token !== runToken || pendingCode === null) return;
-      sandboxEl.contentWindow.postMessage({ drill: 'code', code: pendingCode }, '*');
-      pendingCode = null;
-      accepting = true;
-      return;
-    }
-
-    if (!accepting) return;
-
-    if (data.kind === 'clear') {
-      clearConsole();
-      return;
-    }
-
-    if (data.kind === 'log') {
-      addLine(data.level, data.text);
-    }
-  });
+  function stopRun() {
+    if (!activeWorker) return;
+    var wasRunning = running;
+    haltWorker();
+    if (wasRunning) addLine('info', 'Execution stopped.');
+  }
 
   /* ---------------- editor helpers ---------------- */
 
@@ -992,6 +1140,7 @@ function childMain() {
   });
 
   runButton.addEventListener('click', run);
+  stopButton.addEventListener('click', stopRun);
   clearButton.addEventListener('click', openClearDialog);
 
   document.getElementById('cancel').addEventListener('click', closeClearDialog);
