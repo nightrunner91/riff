@@ -70,6 +70,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 | Code execution | Sandboxed Web Worker created from a Blob URL |
 | Communication | `postMessage` |
 | Persistence | Browser `localStorage` |
+| Testing | Playwright smoke tests in GitHub Actions |
 | Hosting | Vercel (static, no build) |
 | License | MIT |
 
@@ -83,8 +84,14 @@ riff/
 │   ├── preview.png             # README preview
 │   └── og.png                  # Social preview card (Open Graph)
 ├── .github/workflows/
-│   └── release.yml             # GitHub Releases only, no deployment
-├── .vercelignore               # Keeps docs and launcher files out of the site
+│   ├── release.yml             # GitHub Releases only, no deployment
+│   └── test.yml                # Playwright smoke test on pushes and PRs
+├── tests/
+│   ├── server.js               # Dependency-free static server for the tests
+│   └── smoke.spec.js           # Console order and error-line mapping
+├── package.json                # Test-only dev dependencies
+├── playwright.config.js        # Test runner configuration
+├── .vercelignore               # Keeps docs and test tooling out of the site
 ├── run.sh                      # Optional local app-window launcher
 ├── riff.desktop                # Optional Linux desktop entry
 ├── README.md                   # English documentation
@@ -99,7 +106,8 @@ riff/
 ### Prerequisites
 
 - A modern browser with JavaScript enabled.
-- No Node.js, package manager or build tools are required.
+- No Node.js, package manager or build tools are required to use the app.
+- Node.js 18+ is needed only to run the test suite.
 
 ### Installation
 
@@ -183,7 +191,7 @@ The worker cannot access the parent page, its DOM, `localStorage`, the clipboard
 
 The live site is hosted on Vercel and linked to this GitHub repository. A push to `main` publishes to production; any other branch or pull request gets a preview deployment with its own URL.
 
-The project uses the **Other** framework preset with no build command and the repository root as the output directory. [`.vercelignore`](.vercelignore) keeps documentation, launcher files, workflows and the scratch test file out of the deployment, so `/README.md` and `/ROADMAP.md` return `404` on the live site.
+The project uses the **Other** framework preset with no build command and the repository root as the output directory. [`.vercelignore`](.vercelignore) keeps documentation, launcher files, workflows and test tooling out of the deployment, so `/README.md` and `/ROADMAP.md` return `404` on the live site.
 
 To deploy your own fork:
 
@@ -191,11 +199,21 @@ To deploy your own fork:
 2. Keep the production branch set to `main`.
 3. Push to `main` for production, or to any branch for a preview URL.
 
-No server, environment variables or build step is required. GitHub Actions is used for releases only, not hosting.
+No server, environment variables or build step is required. GitHub Actions is used for tests and releases only, not hosting.
 
 ## Development
 
 Edit `index.html` and reload the page. There is no build step.
+
+The smoke tests are the only part of the repository that uses npm. They open the page in Chromium, type a snippet, run it and check the console:
+
+```bash
+npm ci
+npx playwright install chromium
+npm test
+```
+
+The suite starts its own static server, so nothing else needs to be running. CI runs the same command in `.github/workflows/test.yml`; a broken console or run pipeline fails the job.
 
 Before committing, manually check:
 
@@ -209,7 +227,7 @@ Before committing, manually check:
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md): a real object inspector and a smoke test in CI. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md): run history and a real object inspector. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 

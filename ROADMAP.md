@@ -76,7 +76,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Handle `WeakMap`, `WeakSet` and other common cases that currently print `{}`.
   - Acceptance: the async sample no longer shows misleading empty objects.
 
-- [ ] **Add a smoke test in CI.**
+- [x] **Add a smoke test in CI.**
   - One Playwright test: type code, run, assert the exact console order; assert a thrown error maps to the right line.
   - Add the job to GitHub Actions, separate from deployment (tests stay on GitHub, hosting moves to Vercel).
   - Acceptance: a broken console or run pipeline fails CI.
