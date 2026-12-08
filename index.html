@@ -350,6 +350,7 @@
   <button id="run" class="btn accent" title="Run (Ctrl+Enter)">Run</button>
   <button id="stop" class="btn ghost" hidden title="Stop execution">Stop</button>
   <button id="clear" class="btn ghost" title="Reset editor and console">Reset</button>
+  <button id="share" class="btn ghost" title="Copy a link that restores this snippet">Copy link</button>
   <span class="grow"></span>
   <span class="tip">3 s limit · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs</span>
 </div>
@@ -735,6 +736,7 @@ function workerMain() {
   var runButton = document.getElementById('run');
   var stopButton = document.getElementById('stop');
   var clearButton = document.getElementById('clear');
+  var shareButton = document.getElementById('share');
   var modalEl = document.getElementById('modal');
 
   var K_CODE = 'riff.code';
@@ -950,6 +952,102 @@ function workerMain() {
     outEl.textContent = '';
   }
 
+  /* ---------------- share links ---------------- */
+
+  /* The snippet travels in the URL fragment as deflate-raw compressed,
+     base64url-encoded text. Nothing is uploaded: a fragment is never sent
+     to the server, so the link works on any static copy of the page. */
+  var sharedFromHash = false;
+  var shareTimer = null;
+
+  function bytesToBase64Url(bytes) {
+    var binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(text) {
+    var base64 = text.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4) base64 += '=';
+    var binary = atob(base64);
+    var bytes = new Uint8Array(binary.length);
+    for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async function encodeCode(text) {
+    var stream = new Blob([text]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    var buffer = await new Response(stream).arrayBuffer();
+    return bytesToBase64Url(new Uint8Array(buffer));
+  }
+
+  async function decodeCode(encoded) {
+    var stream = new Blob([base64UrlToBytes(encoded)]).stream()
+      .pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(stream).text();
+  }
+
+  function sharedCodeFromHash() {
+    var match = /^#code=([A-Za-z0-9_-]+)$/.exec(location.hash);
+    return match ? match[1] : null;
+  }
+
+  /* A link opens the snippet without touching the local buffer. The hash
+     is dropped as soon as the user edits or runs, so the buffer they save
+     then wins over the link on the next visit. */
+  function dropShareHash() {
+    if (!sharedFromHash) return;
+    sharedFromHash = false;
+    try {
+      history.replaceState(null, '', location.pathname + location.search);
+    } catch (e) { /* file:// and restricted contexts may refuse */ }
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    }
+
+    return new Promise(function (resolve, reject) {
+      var field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.top = '-1000px';
+      document.body.appendChild(field);
+      field.select();
+      var copied = false;
+      try { copied = document.execCommand('copy'); } catch (e) { copied = false; }
+      document.body.removeChild(field);
+      if (copied) resolve(); else reject(new Error('clipboard access is unavailable'));
+    });
+  }
+
+  async function shareLink() {
+    if (shareTimer !== null) {
+      clearTimeout(shareTimer);
+      shareTimer = null;
+    }
+
+    try {
+      var encoded = await encodeCode(codeEl.value);
+      var url = new URL(location.href);
+      url.hash = 'code=' + encoded;
+      await copyText(url.href);
+      shareButton.textContent = 'Link copied';
+    } catch (error) {
+      addLine('error', 'Could not copy link: ' + ((error && error.message) || String(error)), true);
+      shareButton.textContent = 'Copy link';
+    }
+
+    shareButton.disabled = true;
+    shareTimer = setTimeout(function () {
+      shareTimer = null;
+      shareButton.disabled = false;
+      shareButton.textContent = 'Copy link';
+    }, 1600);
+  }
+
   /* ---------------- clear dialog ---------------- */
 
   var lastFocus = null;
@@ -969,6 +1067,7 @@ function workerMain() {
 
   function clearEverything() {
     haltWorker();
+    dropShareHash();
     codeEl.value = '';
     store.set(K_CODE, '');
     clearConsole();
@@ -1022,6 +1121,7 @@ function workerMain() {
 
     var code = codeEl.value;
 
+    dropShareHash();
     store.set(K_CODE, code);
     haltWorker();
     clearConsole();
@@ -1222,6 +1322,7 @@ function workerMain() {
   /* ---------------- events ---------------- */
 
   codeEl.addEventListener('input', function () {
+    dropShareHash();
     paint();
     store.set(K_CODE, codeEl.value);
   });
@@ -1273,6 +1374,7 @@ function workerMain() {
   runButton.addEventListener('click', run);
   stopButton.addEventListener('click', stopRun);
   clearButton.addEventListener('click', openClearDialog);
+  shareButton.addEventListener('click', shareLink);
 
   document.getElementById('cancel').addEventListener('click', closeClearDialog);
   document.getElementById('confirm').addEventListener('click', clearEverything);
@@ -1307,15 +1409,31 @@ function workerMain() {
 
   /* ---------------- init ---------------- */
 
-  var savedCode = store.get(K_CODE);
-  codeEl.value = savedCode === null ? SAMPLE : savedCode;
+  async function init() {
+    var savedCode = store.get(K_CODE);
+    var shared = sharedCodeFromHash();
 
-  var savedSplit = parseInt(store.get(K_SPLIT) || '', 10);
-  if (savedSplit > 40 && savedSplit < window.innerHeight - 110) {
-    editorEl.style.flex = '0 0 ' + savedSplit + 'px';
+    if (shared) {
+      try {
+        codeEl.value = await decodeCode(shared);
+        sharedFromHash = true;
+      } catch (error) {
+        codeEl.value = savedCode === null ? SAMPLE : savedCode;
+        addLine('error', 'This share link could not be decoded. Showing the local buffer instead.', true);
+      }
+    } else {
+      codeEl.value = savedCode === null ? SAMPLE : savedCode;
+    }
+
+    var savedSplit = parseInt(store.get(K_SPLIT) || '', 10);
+    if (savedSplit > 40 && savedSplit < window.innerHeight - 110) {
+      editorEl.style.flex = '0 0 ' + savedSplit + 'px';
+    }
+
+    paint();
   }
 
-  paint();
+  init();
 })();
 </script>
 </body>

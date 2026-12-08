@@ -41,7 +41,7 @@ The goal of this phase is that the public page survives real users and looks int
 
 ### Sharing and distribution
 
-- [ ] **Shareable links.**
+- [x] **Shareable links.**
   - Encode the snippet into `location.hash` using `CompressionStream('deflate-raw')` + base64url.
   - Acceptance: "Copy link" produces a URL that restores the exact code in a new tab, with no server involved.
   - Acceptance: restoring a link does not overwrite the local buffer until the user runs or edits.

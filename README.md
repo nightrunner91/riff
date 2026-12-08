@@ -59,6 +59,7 @@ The live version is available at [nightrunner91.github.io/riff](https://nightrun
 - **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
 - **Persistent local buffer** — the current code and editor/console split are saved in `localStorage`.
+- **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
 - **Static and dependency-free** — the app is a single HTML page with no build step, backend or account.
 
 ## Tech Stack
@@ -135,6 +136,8 @@ The launcher is a convenience for local use only. The primary version of Riff is
 
 The console is cleared before every run. Change the code and run it again to replace the previous result.
 
+Press `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
+
 Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
 
 ### Keyboard Shortcuts
@@ -168,6 +171,7 @@ The saved buffer belongs to the browser profile and is not shared between users 
 5. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.
 6. Errors are formatted inside the worker and their stack frames are mapped back to editor lines.
 7. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
+8. `Copy link` compresses the buffer with `CompressionStream('deflate-raw')`, encodes it as base64url and puts it in `location.hash`; opening the link decodes it in the page without contacting a server.
 
 The worker cannot access the parent page, its DOM, `localStorage`, the clipboard or the user's filesystem. DOM APIs such as `document` and `window` do not exist inside the worker. The app itself is static; code is executed in the visitor's browser, not on a server.
 
@@ -195,10 +199,11 @@ Before committing, manually check:
 4. Throw inside `setTimeout` and check that the reported line matches the editor.
 5. Reload the page and confirm that the buffer is restored.
 6. Run `for (;;) console.log(1)` and confirm that the page stays responsive while the console stops at 1000 lines and reports how many were dropped.
+7. Press `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md): runtime safety, shareable links, a real object inspector, and a move to Vercel hosting. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md): a real object inspector, a move to Vercel hosting, and a smoke test in CI. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 
