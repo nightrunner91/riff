@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openTools } = require('./helpers');
 
 async function run(page, code) {
   await page.locator('#code').fill(code);
@@ -16,6 +17,7 @@ test('restores a previous run after a reload', async ({ page }) => {
   await expect(page.locator('#history')).toHaveText('History (1)');
   await expect(page.locator('#out .line')).toHaveCount(0);
 
+  await openTools(page);
   await page.locator('#history').click();
   await expect(page.locator('#history-list button')).toHaveCount(1);
   await page.locator('#history-list button').first().click();
@@ -32,6 +34,7 @@ test('keeps only the last 20 runs', async ({ page }) => {
     await expect(page.locator('#history')).toHaveText(`History (${Math.min(i, 20)})`);
   }
 
+  await openTools(page);
   await page.locator('#history').click();
 
   const items = page.locator('#history-list button');

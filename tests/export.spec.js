@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { test, expect } = require('@playwright/test');
+const { openTools } = require('./helpers');
 
 async function run(page, code) {
   await page.locator('#code').fill(code);
@@ -20,6 +21,7 @@ test('downloads the buffer as a .js file without a server round-trip', async ({ 
     if (!request.url().startsWith('blob:')) requests.push(request.url());
   });
 
+  await openTools(page);
   await page.locator('#export').click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -44,6 +46,7 @@ test('copies the console output as plain text', async ({ page, context }) => {
   ].join('\n'));
   await expect(page.locator('#out .line')).toHaveCount(3);
 
+  await openTools(page);
   await page.locator('#export').click();
   await page.locator('#export-copy').click();
   await expect(page.locator('#export-copy')).toHaveText('Copied');
@@ -59,6 +62,7 @@ test('copies the truncation notice together with the kept lines', async ({ page,
   await run(page, 'for (let i = 0; i < 1005; i++) console.log(i);');
   await expect(page.locator('#out .line.info')).toHaveText('output truncated: 5 lines dropped');
 
+  await openTools(page);
   await page.locator('#export').click();
   await page.locator('#export-copy').click();
   await expect(page.locator('#export-copy')).toHaveText('Copied');

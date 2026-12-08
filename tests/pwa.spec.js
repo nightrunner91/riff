@@ -20,7 +20,7 @@ test.describe('installable offline shell', () => {
     expect(manifest.body.name).toContain('Riff');
     expect(manifest.body.display).toBe('standalone');
     expect(manifest.body.start_url).toBeTruthy();
-    expect(manifest.body.theme_color).toBe('#101318');
+    expect(manifest.body.theme_color).toBe('#0d0f0c');
 
     const icons = await page.evaluate(async (url) => {
       const body = await (await fetch(url)).json();

@@ -5,7 +5,7 @@
    request, including a snippet's `fetch()`, goes straight to the network. */
 'use strict';
 
-const CACHE = 'riff-shell-v1';
+const CACHE = 'riff-shell-v3';
 
 const SHELL = [
   './',

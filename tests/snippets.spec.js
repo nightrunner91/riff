@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
+const { openTools } = require('./helpers');
 
 async function saveSnippet(page, name) {
+  await openTools(page);
   await page.locator('#snippets').click();
   await page.locator('#snippet-save').click();
   await page.locator('#snippet-name').fill(name);
@@ -21,6 +23,7 @@ test('keeps named snippets after a reload and opens them without touching the bu
   await expect(page.locator('#code')).toHaveValue("console.log('current buffer');");
   await expect(page.locator('#snippets')).toHaveText('Snippets (1)');
 
+  await openTools(page);
   await page.locator('#snippets').click();
   await expect(page.locator('#snippet-list .name')).toHaveText(['Alpha']);
   await page.locator('#snippet-list .open').click();
@@ -43,6 +46,7 @@ test('renames and deletes snippets without touching the buffer', async ({ page }
 
   await page.locator('#code').fill("console.log('buffer');");
 
+  await openTools(page);
   await page.locator('#snippets').click();
   await expect(page.locator('#snippet-list .name')).toHaveText(['Beta', 'Alpha']);
 

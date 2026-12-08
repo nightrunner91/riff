@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.2.0-blue?style=for-the-badge" alt="Version">
+  <img src="https://img.shields.io/badge/Version-1.3.0-blue?style=for-the-badge" alt="Version">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/Runtime-Browser-6da55f?style=for-the-badge" alt="Runtime">
   <img src="https://img.shields.io/badge/Hosting-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Hosting">
@@ -47,25 +47,15 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 
 ## Features
 
-- **Editor and console in one page** — the UI includes a code editor above and a dedicated log panel below.
-- **No DevTools required** — `console.log()`, `console.warn()`, `console.error()` and runtime errors appear in the built-in console.
-- **Fresh event loop on every run** — a new Web Worker removes intervals, timers and pending tasks from the previous attempt.
-- **Hard safety limit** — infinite loops and never-settling promises are terminated after 3 seconds with a clear message.
-- **Stop button** — while a snippet is running, `Stop` terminates it immediately and the page stays responsive.
-- **Browser JavaScript semantics** — microtasks, timers, `queueMicrotask`, top-level `await` and `fetch` (including relative URLs) run in a worker.
-- **No DOM access** — `document`, `window` and browser UI APIs are unavailable inside the worker.
-- **Collapsible object inspector** — objects, arrays, `Map` and `Set` open one level at a time instead of becoming one long line; every value has its own copy button, and arrays of records get a table view. `Promise` lines update to `{<fulfilled>}` or `{<rejected>}`, and `WeakMap`/`WeakSet` are labelled instead of printing `{}`.
-- **Bounded output** — the console keeps the first 1000 lines and reports how many were dropped, so a runaway loop cannot flood the page.
-- **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
-- **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
-- **Persistent local buffer** — the current code and editor/console split are saved in `localStorage`.
-- **Run history** — the last 20 runs keep their code and output in `localStorage`; open `History` and click one to restore it, even after a reload.
-- **Named snippets** — save the buffer under a name, then open, rename or delete it later. Snippets live in `localStorage` separately from the current buffer, so opening one does not overwrite the saved buffer until you edit or run it.
-- **Export** — `Export` downloads the buffer as `snippet-YYYYMMDD-HHMMSS.js` through a Blob URL, or copies the console as plain text. Both actions stay in the tab: nothing is uploaded and no extra permission is requested.
-- **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
-- **Installable and offline** — a web app manifest and a service worker cache the shell on the first visit, so the page reopens with the network disabled and the browser can install it as a standalone app.
-- **Works on a phone** — the toolbar wraps instead of overflowing, the editor and console stay reachable down to a 390 px viewport, and the splitter can be dragged with touch.
-- **Static and dependency-free** — the app itself is one HTML page; the manifest, service worker and icons are static files served next to it. No build step, backend or account.
+- **Editor and console** — write code above, read output below. No DevTools needed.
+- **Safe execution** — every run starts in a fresh Web Worker with a 3-second limit and a `Stop` button.
+- **Readable output** — collapsible object inspector, table view, run time and error lines that point to the editor.
+- **Local workspace** — the buffer, last 20 runs and named snippets stay in `localStorage` across reloads.
+- **Sharing and export** — compressed `#code=` links, `.js` download and console copy.
+- **Keyboard-first** — run, comment, indent and open blocks from the editor; the utilities menu works with arrows and `Esc`.
+- **Installable and offline** — a manifest and service worker let the app reopen without a network.
+- **One file, zero dependencies** — `index.html` is the whole app; no build, backend or account.
+- **Works on a phone** — the toolbar collapses, and the editor and console stay usable down to 390 px.
 
 ## Tech Stack
 
@@ -91,15 +81,18 @@ riff/
 │   ├── icon.svg                # Riff icon
 │   ├── icon-192.png            # Install icon, 192 px
 │   ├── icon-512.png            # Install icon, 512 px
+│   ├── icon-maskable.svg       # Maskable icon source
 │   ├── icon-maskable-512.png   # Maskable install icon
 │   ├── apple-touch-icon.png    # iOS home-screen icon
 │   ├── preview.png             # README preview
+│   ├── og.svg                  # Social card source
 │   └── og.png                  # Social preview card (Open Graph)
 ├── .github/workflows/
 │   ├── release.yml             # GitHub Releases only, no deployment
 │   └── test.yml                # Playwright smoke test on pushes and PRs
 ├── tests/
 │   ├── server.js               # Dependency-free static server for the tests
+│   ├── helpers.js              # Shared helpers for opening the utilities menu
 │   ├── export.spec.js          # Blob download and console-output copy
 │   ├── history.spec.js         # Run history restore and 20-run cap
 │   ├── mobile.spec.js          # 390 px layout, dialogs and console scrolling
@@ -163,21 +156,23 @@ The launcher is a convenience for local use only. The primary version of Riff is
 3. Press `Run` or `Ctrl+Enter` (`Cmd+Enter` on macOS).
 4. Read the output in the console below the editor.
 
-The console is cleared before every run. Change the code and run it again to replace the previous result.
+The console is cleared before every run. Change the code and run it again to replace the previous result. `Clear` in the console header empties the output without touching the editor or the saved buffer.
 
-Every completed, stopped or timed-out run is kept in `History` with its code and output. The button shows how many runs are stored (up to 20); clicking an entry restores the snippet and its console lines without running anything. History is saved in `localStorage`, so it is still there after a reload.
+The `⋯` button in the top bar opens the utilities menu: `Copy link`, `History`, `Snippets` and `Export`. The menu closes with `Esc`, a click outside it, or after choosing an action that opens a dialog.
+
+Every completed, stopped or timed-out run is kept in `History` with its code and output. The menu entry shows how many runs are stored (up to 20); clicking an entry restores the snippet and its console lines without running anything. History is saved in `localStorage`, so it is still there after a reload.
 
 `Snippets` keeps a separate local library. Save the current buffer under a name, then click an entry to load it, or use `Rename` and `Delete`. Saving under an existing name updates that snippet. Opening a snippet does not overwrite the saved buffer until you edit or run the code, so a reload brings back the buffer you had before.
 
-Press `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
+Open `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
 
 Open `Export` to take the work out of the browser. `Download .js` saves the current buffer as `snippet-YYYYMMDD-HHMMSS.js`; `Copy output` puts the console text on the clipboard. The copy uses the flat text form of each kept line, with the same truncation notice the console shows when it dropped lines. Neither action contacts a server; the file is a Blob URL and the clipboard call stays local.
 
 After the first online visit the service worker caches the app shell. Reloading with the network disabled still opens the editor and runs snippets, and Chromium-based browsers offer to install Riff as a standalone window. Offline mode covers the app itself: the first visit must be online, and a snippet that calls `fetch` still needs a network. Opening `index.html` from `file://` skips the service worker, so the page works but cannot be installed.
 
-Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
+Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` or `Esc` to terminate the worker immediately.
 
-On a phone the layout keeps working. The toolbar wraps onto a second row rather than pushing buttons off the screen, the keyboard tip is hidden, and the editor uses a larger font so mobile Safari does not zoom on focus. The console scrolls normally and every dialog opens fully inside the viewport. Riff is still designed for a keyboard and a larger screen: the editor is the place to do real work.
+On a phone the layout keeps working. The toolbar keeps only `Run`, `Reset` and the utilities menu, the editor uses a larger font so mobile Safari does not zoom on focus, and the footer shortens to its note and the GitHub link. The console scrolls normally and every dialog and menu opens fully inside the viewport. Riff is still designed for a keyboard and a larger screen: the editor is the place to do real work.
 
 ### Keyboard Shortcuts
 
@@ -185,10 +180,13 @@ On a phone the layout keeps working. The toolbar wraps onto a second row rather 
 |---|---|
 | `Ctrl`/`Cmd` + `Enter` | Run the buffer |
 | `Ctrl`/`Cmd` + `/` | Toggle `//` on the current line or selection |
+| `Esc` | Stop a run, or leave the editor when idle |
 | `Tab` | Indent by two spaces |
 | `Shift` + `Tab` | Outdent |
 | `Enter` | Auto-indent and open blocks between matching brackets |
 | Drag the bar between panes | Resize the editor and console (mouse or touch) |
+
+The editor keeps `Tab` for indentation. Press `Esc` when no run is active to leave it, then `Tab` moves through the toolbar and the console controls. In the utilities menu, `ArrowUp`/`ArrowDown` move between entries, `Esc` closes the menu and returns focus to its button.
 
 ## Configuration
 
@@ -234,6 +232,19 @@ To deploy your own fork:
 
 No server, environment variables or build step is required. GitHub Actions is used for tests and releases only, not hosting.
 
+### Releases
+
+1. Update the `version` field in `package.json` and `package-lock.json`, the Version badge in both READMEs, and the service worker cache name in `sw.js`.
+2. Commit the change, push `main`, and confirm the Vercel production deployment.
+3. Tag that commit and push the tag:
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+The `release.yml` workflow runs on `v*` tags and creates a GitHub Release with generated notes. It does not deploy anything; hosting stays with Vercel.
+
 ## Development
 
 Edit `index.html` and reload the page. There is no build step.
@@ -256,13 +267,13 @@ Before committing, manually check:
 4. Throw inside `setTimeout` and check that the reported line matches the editor.
 5. Reload the page and confirm that the buffer is restored.
 6. Run `for (;;) console.log(1)` and confirm that the page stays responsive while the console stops at 1000 lines and reports how many were dropped.
-7. Press `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
-8. Run a snippet, reload, open `History` and confirm that the run and its output come back with one click.
+7. Open the utilities menu, choose `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
+8. Run a snippet, reload, open `History` from the utilities menu and confirm that the run and its output come back with one click.
 9. Log a 200-key object and confirm that it stays folded, expands on click, and that `console.table` renders a grid.
 10. Save a snippet, reload, open it, and confirm that the previous buffer comes back after another reload until you edit or run the snippet.
-11. Open `Export`, download the `.js` file and confirm that it matches the buffer; copy the output and confirm the text and truncation notice.
+11. Open `Export` from the utilities menu, download the `.js` file and confirm that it matches the buffer; copy the output and confirm the text and truncation notice.
 12. Load the page online, switch DevTools to offline and reload: the editor opens and a snippet runs. Confirm the browser offers to install Riff.
-13. Open DevTools device mode at 390 px wide: every toolbar button is visible and clickable, nothing scrolls sideways, `History`, `Snippets` and `Export` fit, and the console scrolls.
+13. Open DevTools device mode at 390 px wide: `Run`, `Reset` and the utilities button are visible and clickable, nothing scrolls sideways, all four menu entries fit, and the console scrolls.
 
 ## Roadmap
 

@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { openTools } = require('./helpers');
 
 /* A 390 x 844 viewport is a common phone size. The app is desktop-first, but
    every control must still be reachable and nothing may scroll sideways. */
@@ -51,14 +52,19 @@ test('keeps the toolbar and both panes inside a 390 px viewport', async ({ page 
   expect(buttons.map((button) => button.id)).toEqual([
     'run',
     'clear',
-    'share',
-    'history',
-    'snippets',
-    'export'
+    'tools'
   ]);
   for (const button of buttons) {
     expect(button, button.id).toMatchObject({ inside: true, hit: true });
   }
+
+  await openTools(page);
+  const items = await hitTest(page, '#tools-menu .menu-item');
+  expect(items.map((item) => item.id)).toEqual(['share', 'history', 'snippets', 'export']);
+  for (const item of items) {
+    expect(item, item.id).toMatchObject({ inside: true, hit: true });
+  }
+  await page.keyboard.press('Escape');
 });
 
 test('opens every dialog with its controls inside the viewport', async ({ page }) => {
@@ -71,6 +77,7 @@ test('opens every dialog with its controls inside the viewport', async ({ page }
   ];
 
   for (const [trigger, modal, close] of dialogs) {
+    await openTools(page);
     await page.locator(trigger).click();
     await expect(page.locator(modal)).toBeVisible();
 
