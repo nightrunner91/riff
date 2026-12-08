@@ -55,6 +55,7 @@ The live version is available at [nightrunner91.github.io/riff](https://nightrun
 - **Browser JavaScript semantics** — microtasks, timers, `queueMicrotask`, top-level `await` and `fetch` (including relative URLs) run in a worker.
 - **No DOM access** — `document`, `window` and browser UI APIs are unavailable inside the worker.
 - **Readable output** — multiple arguments, objects, arrays, `Map`, `Set`, dates, functions and errors are formatted as text.
+- **Bounded output** — the console keeps the first 1000 lines and reports how many were dropped, so a runaway loop cannot flood the page.
 - **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
 - **Persistent local buffer** — the current code and editor/console split are saved in `localStorage`.
@@ -161,11 +162,12 @@ The saved buffer belongs to the browser profile and is not shared between users 
 ## How It Works
 
 1. `run()` clears the console and creates a fresh Web Worker from a Blob URL.
-2. The worker patches `console.*` and sends formatted records to the page with `postMessage`.
-3. User code runs inside an async wrapper, which enables top-level `await`.
-4. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.
-5. Errors are formatted inside the worker and their stack frames are mapped back to editor lines.
-6. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
+2. The worker patches `console.*` and sends formatted records to the page with `postMessage` in batches.
+3. The page appends log lines once per animation frame and stops at 1000 lines, showing how many lines were dropped.
+4. User code runs inside an async wrapper, which enables top-level `await`.
+5. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.
+6. Errors are formatted inside the worker and their stack frames are mapped back to editor lines.
+7. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
 
 The worker cannot access the parent page, its DOM, `localStorage`, the clipboard or the user's filesystem. DOM APIs such as `document` and `window` do not exist inside the worker. The app itself is static; code is executed in the visitor's browser, not on a server.
 
@@ -192,6 +194,7 @@ Before committing, manually check:
 3. Run an infinite `setInterval` and press `Stop`; confirm that output stops and `Stop` disappears.
 4. Throw inside `setTimeout` and check that the reported line matches the editor.
 5. Reload the page and confirm that the buffer is restored.
+6. Run `for (;;) console.log(1)` and confirm that the page stays responsive while the console stops at 1000 lines and reports how many were dropped.
 
 ## Roadmap
 

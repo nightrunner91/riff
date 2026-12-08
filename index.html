@@ -381,13 +381,61 @@
 function workerMain() {
   'use strict';
 
-  var send = function (level, text) {
+  /* The page renders at most OUTPUT_LIMIT lines. The worker forwards no more
+     than that, so a runaway loop cannot flood the main thread with messages;
+     past the limit it only reports how many lines were dropped. Logs are
+     batched as well, which keeps the postMessage count low. */
+  var OUTPUT_LIMIT = 1000;
+  var BATCH_SIZE = 100;
+  var DROP_REPORT_STEP = 5000;
+
+  var pendingLogs = [];
+  var totalLogs = 0;
+  var forwardedLogs = 0;
+  var droppedLogs = 0;
+  var reportedDrops = 0;
+
+  function flushLogs() {
+    if (!pendingLogs.length) return;
+    var entries = pendingLogs;
+    pendingLogs = [];
     try {
-      self.postMessage({ riff: 1, kind: 'log', level: level, text: String(text) });
+      self.postMessage({ riff: 1, kind: 'logs', entries: entries });
     } catch (e) { /* ignore */ }
+  }
+
+  function postNow(message) {
+    flushLogs();
+    try { self.postMessage(message); } catch (e) { /* ignore */ }
+  }
+
+  var send = function (level, text) {
+    postNow({ riff: 1, kind: 'log', level: level, text: String(text) });
   };
 
+  function log(level, text) {
+    totalLogs += 1;
+
+    if (forwardedLogs < OUTPUT_LIMIT) {
+      forwardedLogs += 1;
+      pendingLogs.push([level, String(text)]);
+      if (pendingLogs.length >= BATCH_SIZE || forwardedLogs === OUTPUT_LIMIT) flushLogs();
+      return;
+    }
+
+    droppedLogs = totalLogs - OUTPUT_LIMIT;
+    if (reportedDrops === 0 || droppedLogs - reportedDrops >= DROP_REPORT_STEP) {
+      reportedDrops = droppedLogs;
+      postNow({ riff: 1, kind: 'truncated', dropped: droppedLogs });
+    }
+  }
+
   var clear = function () {
+    flushLogs();
+    totalLogs = 0;
+    forwardedLogs = 0;
+    droppedLogs = 0;
+    reportedDrops = 0;
     try { self.postMessage({ riff: 1, kind: 'clear' }); } catch (e) { /* ignore */ }
   };
 
@@ -544,7 +592,7 @@ function workerMain() {
 
   Object.keys(levels).forEach(function (method) {
     console[method] = function () {
-      send(levels[method], formatArgs(arguments));
+      log(levels[method], formatArgs(arguments));
     };
   });
 
@@ -588,7 +636,12 @@ function workerMain() {
     if (!settled || idleSent || liveTimeouts.size || liveIntervals.size) return;
     idleSent = true;
     nativeSetTimeout.call(self, function () {
-      self.postMessage({ riff: 1, kind: 'done' });
+      flushLogs();
+      if (droppedLogs > reportedDrops) {
+        reportedDrops = droppedLogs;
+        try { self.postMessage({ riff: 1, kind: 'truncated', dropped: droppedLogs }); } catch (e) { /* ignore */ }
+      }
+      try { self.postMessage({ riff: 1, kind: 'done' }); } catch (e) { /* ignore */ }
     }, 0);
   }
 
@@ -821,15 +874,79 @@ function workerMain() {
 
   /* ---------------- console ---------------- */
 
-  function addLine(level, text) {
-    var line = document.createElement('div');
-    line.className = 'line ' + (level || 'log');
-    line.textContent = text;
-    outEl.appendChild(line);
-    consoleEl.scrollTop = consoleEl.scrollHeight;
+  /* The worker never sends more than OUTPUT_LIMIT lines. The page caps the
+     DOM anyway and appends nodes in one requestAnimationFrame batch so a
+     burst of logs cannot block the tab with thousands of separate inserts. */
+  var OUTPUT_LIMIT = 1000;
+
+  var pendingLines = [];
+  var renderFrame = null;
+  var renderedLines = 0;
+  var droppedLines = 0;
+  var localDropped = 0;
+  var truncationLine = null;
+
+  function scheduleRender() {
+    if (renderFrame !== null) return;
+    renderFrame = requestAnimationFrame(renderPending);
+  }
+
+  function addLine(level, text, system) {
+    pendingLines.push([level, text, system === true]);
+    scheduleRender();
+  }
+
+  function renderPending() {
+    renderFrame = null;
+
+    if (pendingLines.length) {
+      var batch = pendingLines;
+      pendingLines = [];
+      var fragment = document.createDocumentFragment();
+
+      for (var i = 0; i < batch.length; i++) {
+        /* App messages (timeout, Stop, worker failure) always get a line;
+           user output stops at the limit and the rest is counted. */
+        if (!batch[i][2] && renderedLines >= OUTPUT_LIMIT) {
+          localDropped += 1;
+          continue;
+        }
+
+        var line = document.createElement('div');
+        line.className = 'line ' + (batch[i][0] || 'log');
+        line.textContent = batch[i][1];
+        fragment.appendChild(line);
+        if (!batch[i][2]) renderedLines += 1;
+      }
+
+      outEl.appendChild(fragment);
+    }
+
+    var shownDropped = droppedLines + localDropped;
+    if (shownDropped > 0) {
+      var label = 'output truncated: ' + shownDropped + ' lines dropped';
+      if (!truncationLine) {
+        truncationLine = document.createElement('div');
+        truncationLine.className = 'line info';
+        /* Created after the current batch, so it sits below the kept lines. */
+        outEl.appendChild(truncationLine);
+      }
+      if (truncationLine.textContent !== label) truncationLine.textContent = label;
+    }
+
+    if (renderedLines || shownDropped) consoleEl.scrollTop = consoleEl.scrollHeight;
   }
 
   function clearConsole() {
+    pendingLines = [];
+    if (renderFrame !== null) {
+      cancelAnimationFrame(renderFrame);
+      renderFrame = null;
+    }
+    renderedLines = 0;
+    droppedLines = 0;
+    localDropped = 0;
+    truncationLine = null;
     outEl.textContent = '';
   }
 
@@ -915,7 +1032,7 @@ function workerMain() {
       worker = new Worker(workerSourceURL());
     } catch (error) {
       addLine('error', 'Could not start the execution worker: ' +
-        ((error && error.message) || String(error)));
+        ((error && error.message) || String(error)), true);
       return;
     }
 
@@ -942,8 +1059,22 @@ function workerMain() {
         return;
       }
 
+      if (data.kind === 'logs') {
+        var entries = data.entries || [];
+        for (var i = 0; i < entries.length; i++) {
+          addLine(entries[i][0], entries[i][1]);
+        }
+        return;
+      }
+
       if (data.kind === 'log') {
         addLine(data.level, data.text);
+        return;
+      }
+
+      if (data.kind === 'truncated') {
+        droppedLines = Math.max(droppedLines, Number(data.dropped) || 0);
+        scheduleRender();
         return;
       }
 
@@ -958,7 +1089,7 @@ function workerMain() {
       if (worker !== activeWorker) return;
       if (event && event.preventDefault) event.preventDefault();
       var message = event && event.message ? String(event.message) : 'unknown error';
-      addLine('error', 'Execution worker failed: ' + message);
+      addLine('error', 'Execution worker failed: ' + message, true);
       haltWorker();
     };
 
@@ -969,7 +1100,7 @@ function workerMain() {
       haltWorker();
 
       if (timedOut) {
-        addLine('error', 'Execution timed out after 3 s. The snippet was stopped.');
+        addLine('error', 'Execution timed out after 3 s. The snippet was stopped.', true);
       }
     }, RUN_TIMEOUT);
   }
@@ -978,7 +1109,7 @@ function workerMain() {
     if (!activeWorker) return;
     var wasRunning = running;
     haltWorker();
-    if (wasRunning) addLine('info', 'Execution stopped.');
+    if (wasRunning) addLine('info', 'Execution stopped.', true);
   }
 
   /* ---------------- editor helpers ---------------- */

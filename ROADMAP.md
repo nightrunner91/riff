@@ -34,7 +34,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Keep browser semantics: microtasks, timers, `queueMicrotask`, top-level `await`, `fetch`.
   - DOM access moves behind an explicit "DOM mode" (iframe) opt-in, or is documented as unavailable.
 
-- [ ] **Cap console output and batch rendering.**
+- [x] **Cap console output and batch rendering.**
   - Limit the console to 1000 lines; when exceeded, show `output truncated: N lines dropped`.
   - Append DOM nodes in batches on `requestAnimationFrame`, not one node per message.
   - Acceptance: `for (;;) console.log(1)` keeps the tab responsive and the console bounded.
