@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.1.0-blue?style=for-the-badge" alt="Версия">
+  <img src="https://img.shields.io/badge/Version-1.2.0-blue?style=for-the-badge" alt="Версия">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="Лицензия">
   <img src="https://img.shields.io/badge/Runtime-Browser-6da55f?style=for-the-badge" alt="Среда выполнения">
   <img src="https://img.shields.io/badge/Hosting-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Хостинг">
