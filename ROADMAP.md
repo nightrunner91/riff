@@ -99,10 +99,11 @@ The goal of this phase is that the public page survives real users and looks int
   - Acceptance: snippets survive reload and can be opened without touching the last buffer.
 
 - [ ] **Curated examples.**
+  - Deferred by the maintainer on 2026-12-08; confirm before picking this up.
   - 8–10 general snippets with a one-line "what to notice": promise chains, closures, array methods, `fetch` + `AbortController`, debounce, regex named groups, generators, `Intl`, `structuredClone`, microtask ordering.
   - Acceptance: examples are reachable from the UI and double as onboarding.
 
-- [ ] **Export.**
+- [x] **Export.**
   - Download the buffer as `.js`; copy the console output as text.
   - Acceptance: no server round-trip, no extra permissions.
 

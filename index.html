@@ -584,7 +584,8 @@
   /* ---------- named snippets ---------- */
 
   #snippets-modal,
-  #name-modal {
+  #name-modal,
+  #export-modal {
     position: fixed;
     inset: 0;
     z-index: 20;
@@ -596,7 +597,8 @@
   }
 
   #snippets-modal[hidden],
-  #name-modal[hidden] { display: none; }
+  #name-modal[hidden],
+  #export-modal[hidden] { display: none; }
 
   .snippets {
     max-height: 42vh;
@@ -706,6 +708,7 @@
   <button id="share" class="btn ghost" title="Copy a link that restores this snippet">Copy link</button>
   <button id="history" class="btn ghost" title="Restore one of the last 20 runs">History</button>
   <button id="snippets" class="btn ghost" title="Save and open named snippets">Snippets</button>
+  <button id="export" class="btn ghost" title="Download the code or copy the console">Export</button>
   <span class="grow"></span>
   <span class="tip">3 s limit · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs</span>
 </div>
@@ -744,6 +747,18 @@
     <div class="actions">
       <button id="snippet-save" class="btn accent">Save current code</button>
       <button id="snippets-close" class="btn ghost">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="export-modal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+    <h2 id="export-title">Export</h2>
+    <p>Download the buffer as a .js file, or copy the console as plain text. Both actions stay in this tab; nothing is uploaded.</p>
+    <div class="actions">
+      <button id="export-close" class="btn ghost">Close</button>
+      <button id="export-copy" class="btn ghost">Copy output</button>
+      <button id="export-download" class="btn accent">Download .js</button>
     </div>
   </div>
 </div>
@@ -1434,6 +1449,11 @@ function workerMain() {
   var snippetsEmpty = document.getElementById('snippets-empty');
   var snippetSaveButton = document.getElementById('snippet-save');
   var snippetsClose = document.getElementById('snippets-close');
+  var exportButton = document.getElementById('export');
+  var exportModal = document.getElementById('export-modal');
+  var exportDownload = document.getElementById('export-download');
+  var exportCopy = document.getElementById('export-copy');
+  var exportClose = document.getElementById('export-close');
   var nameModal = document.getElementById('name-modal');
   var nameTitle = document.getElementById('name-title');
   var nameInput = document.getElementById('snippet-name');
@@ -1603,6 +1623,11 @@ function workerMain() {
   var localDropped = 0;
   var truncationLine = null;
 
+  /* The raw text of every line the console actually rendered. The export
+     resolves promise tokens at copy time, so it always writes the latest
+     state instead of the placeholder the line was created with. */
+  var consoleLines = [];
+
   /* Promise lines render as a token until the worker learns the state. The
      page keeps the latest text per promise and rewrites any line that
      already contains that token. */
@@ -1637,6 +1662,14 @@ function workerMain() {
   function scheduleRender() {
     if (renderFrame !== null) return;
     renderFrame = requestAnimationFrame(renderPending);
+  }
+
+  /* Copy must not race the animation frame that is about to draw the last
+     batch, so it drains the queue synchronously first. */
+  function flushPendingRender() {
+    if (renderFrame === null) return;
+    cancelAnimationFrame(renderFrame);
+    renderPending();
   }
 
   function addLine(level, text, system, tree) {
@@ -1676,6 +1709,7 @@ function workerMain() {
 
         fragment.appendChild(line);
         if (!batch[i][2]) renderedLines += 1;
+        consoleLines.push([batch[i][0] || 'log', batch[i][1]]);
       }
 
       outEl.appendChild(fragment);
@@ -2038,6 +2072,7 @@ function workerMain() {
     droppedLines = 0;
     localDropped = 0;
     truncationLine = null;
+    consoleLines = [];
     promiseTexts = Object.create(null);
     tokenizedLines = [];
     promiseNodes = [];
@@ -2138,6 +2173,88 @@ function workerMain() {
       shareButton.disabled = false;
       shareButton.textContent = 'Copy link';
     }, 1600);
+  }
+
+  /* ---------------- export ---------------- */
+
+  /* Both actions stay local: the download is a Blob URL that the browser
+     saves itself, and the console text goes through the clipboard API with
+     the same textarea fallback the copy buttons use. */
+
+  var exportFocus = null;
+
+  function exportFileName() {
+    var now = new Date();
+    return 'snippet-' +
+      now.getFullYear() + twoDigits(now.getMonth() + 1) + twoDigits(now.getDate()) + '-' +
+      twoDigits(now.getHours()) + twoDigits(now.getMinutes()) + twoDigits(now.getSeconds()) + '.js';
+  }
+
+  function flashButton(button, label) {
+    var original = button.textContent;
+    button.textContent = label;
+    button.disabled = true;
+    setTimeout(function () {
+      button.textContent = original;
+      button.disabled = false;
+    }, 1600);
+  }
+
+  function downloadCode() {
+    var blob = new Blob([codeEl.value], { type: 'text/javascript;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = exportFileName();
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+    flashButton(exportDownload, 'Downloaded');
+  }
+
+  /* The copied text is the flat text form of each kept console line, which
+     is what history already stores, plus the truncation notice when the
+     console dropped lines. It never includes DOM-only inspector controls. */
+  function consoleOutputText() {
+    flushPendingRender();
+    var lines = [];
+    for (var i = 0; i < consoleLines.length; i++) {
+      lines.push(resolveTokens(consoleLines[i][1]));
+    }
+    var dropped = droppedLines + localDropped;
+    if (dropped > 0) lines.push('output truncated: ' + dropped + ' lines dropped');
+    return lines.join('\n');
+  }
+
+  async function copyConsoleOutput() {
+    var text = consoleOutputText();
+    if (!text) {
+      flashButton(exportCopy, 'Nothing to copy');
+      return;
+    }
+
+    try {
+      await copyText(text);
+      flashButton(exportCopy, 'Copied');
+    } catch (error) {
+      addLine('error', 'Could not copy output: ' + ((error && error.message) || String(error)), true);
+      flashButton(exportCopy, 'Copy failed');
+    }
+  }
+
+  function openExport() {
+    exportFocus = document.activeElement;
+    exportModal.hidden = false;
+    exportDownload.focus();
+  }
+
+  function closeExport() {
+    if (exportModal.hidden) return;
+    exportModal.hidden = true;
+    if (exportFocus && exportFocus.focus) exportFocus.focus();
+    exportFocus = null;
   }
 
   /* ---------------- run history ---------------- */
@@ -2567,7 +2684,7 @@ function workerMain() {
   }
 
   function run() {
-    if (!modalEl.hidden || !historyModal.hidden || !snippetsModal.hidden || !nameModal.hidden || running) return;
+    if (!modalEl.hidden || !historyModal.hidden || !snippetsModal.hidden || !exportModal.hidden || !nameModal.hidden || running) return;
 
     var code = codeEl.value;
 
@@ -2835,6 +2952,14 @@ function workerMain() {
       return;
     }
 
+    if (!exportModal.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeExport();
+      }
+      return;
+    }
+
     if (!historyModal.hidden) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -2866,6 +2991,10 @@ function workerMain() {
   snippetsButton.addEventListener('click', openSnippets);
   snippetsClose.addEventListener('click', closeSnippets);
   snippetSaveButton.addEventListener('click', openSaveSnippet);
+  exportButton.addEventListener('click', openExport);
+  exportClose.addEventListener('click', closeExport);
+  exportDownload.addEventListener('click', downloadCode);
+  exportCopy.addEventListener('click', copyConsoleOutput);
   nameCancel.addEventListener('click', closeNameModal);
   nameConfirm.addEventListener('click', commitSnippetName);
 
@@ -2889,6 +3018,10 @@ function workerMain() {
 
   snippetsModal.addEventListener('mousedown', function (event) {
     if (event.target === snippetsModal) closeSnippets();
+  });
+
+  exportModal.addEventListener('mousedown', function (event) {
+    if (event.target === exportModal) closeExport();
   });
 
   nameModal.addEventListener('mousedown', function (event) {

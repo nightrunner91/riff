@@ -61,6 +61,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Persistent local buffer** — the current code and editor/console split are saved in `localStorage`.
 - **Run history** — the last 20 runs keep their code and output in `localStorage`; open `History` and click one to restore it, even after a reload.
 - **Named snippets** — save the buffer under a name, then open, rename or delete it later. Snippets live in `localStorage` separately from the current buffer, so opening one does not overwrite the saved buffer until you edit or run it.
+- **Export** — `Export` downloads the buffer as `snippet-YYYYMMDD-HHMMSS.js` through a Blob URL, or copies the console as plain text. Both actions stay in the tab: nothing is uploaded and no extra permission is requested.
 - **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
 - **Static and dependency-free** — the app is a single HTML page with no build step, backend or account.
 
@@ -90,6 +91,7 @@ riff/
 │   └── test.yml                # Playwright smoke test on pushes and PRs
 ├── tests/
 │   ├── server.js               # Dependency-free static server for the tests
+│   ├── export.spec.js          # Blob download and console-output copy
 │   ├── history.spec.js         # Run history restore and 20-run cap
 │   ├── snippets.spec.js        # Named snippet save, reload, rename and delete
 │   └── smoke.spec.js           # Console order and error-line mapping
@@ -158,6 +160,8 @@ Every completed, stopped or timed-out run is kept in `History` with its code and
 
 Press `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
 
+Open `Export` to take the work out of the browser. `Download .js` saves the current buffer as `snippet-YYYYMMDD-HHMMSS.js`; `Copy output` puts the console text on the clipboard. The copy uses the flat text form of each kept line, with the same truncation notice the console shows when it dropped lines. Neither action contacts a server; the file is a Blob URL and the clipboard call stays local.
+
 Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
 
 ### Keyboard Shortcuts
@@ -194,6 +198,7 @@ The saved buffer, history and snippets belong to the browser profile and are not
 6. Errors are formatted inside the worker and their stack frames are mapped back to editor lines.
 7. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
 8. `Copy link` compresses the buffer with `CompressionStream('deflate-raw')`, encodes it as base64url and puts it in `location.hash`; opening the link decodes it in the page without contacting a server.
+9. `Export` writes the buffer through `Blob` + `URL.createObjectURL`, and copies the console text through the clipboard API (with a hidden-textarea fallback). Both paths are local.
 
 The worker cannot access the parent page, its DOM, `localStorage`, the clipboard or the user's filesystem. DOM APIs such as `document` and `window` do not exist inside the worker. The app itself is static; code is executed in the visitor's browser, not on a server.
 
@@ -237,10 +242,11 @@ Before committing, manually check:
 8. Run a snippet, reload, open `History` and confirm that the run and its output come back with one click.
 9. Log a 200-key object and confirm that it stays folded, expands on click, and that `console.table` renders a grid.
 10. Save a snippet, reload, open it, and confirm that the previous buffer comes back after another reload until you edit or run the snippet.
+11. Open `Export`, download the `.js` file and confirm that it matches the buffer; copy the output and confirm the text and truncation notice.
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md), starting with curated examples. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md). Curated examples are deferred by the maintainer for now. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 
