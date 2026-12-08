@@ -94,7 +94,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Table view for arrays of objects.
   - Acceptance: a 200-key object can be explored without dumping it as one long line.
 
-- [ ] **Named snippets.**
+- [x] **Named snippets.**
   - Save/rename/delete snippets locally, separate from the current buffer.
   - Acceptance: snippets survive reload and can be opened without touching the last buffer.
 

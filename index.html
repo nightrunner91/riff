@@ -581,6 +581,114 @@
     white-space: nowrap;
   }
 
+  /* ---------- named snippets ---------- */
+
+  #snippets-modal,
+  #name-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, .55);
+  }
+
+  #snippets-modal[hidden],
+  #name-modal[hidden] { display: none; }
+
+  .snippets {
+    max-height: 42vh;
+    margin: 0 0 16px;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .snippets li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-right: 8px;
+  }
+
+  .snippets li + li { border-top: 1px solid var(--line); }
+
+  .snippets .open {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    color: var(--fg);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .snippets .open:hover { background: var(--panel-hi); }
+
+  .snippets .open:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .snippets .name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .snippets .meta {
+    overflow: hidden;
+    color: var(--faint);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .snippets .row-actions {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  #snippet-name {
+    width: 100%;
+    height: 34px;
+    margin: 0 0 6px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--fg);
+    background: #1b1f26;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+
+  #snippet-name:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+    border-color: transparent;
+  }
+
+  .name-hint {
+    min-height: 16px;
+    margin: 0 0 12px !important;
+    color: var(--faint);
+    font-size: 11.5px;
+  }
+
+  .name-hint.bad { color: var(--err); }
+
 </style>
 </head>
 <body>
@@ -597,6 +705,7 @@
   <button id="clear" class="btn ghost" title="Reset editor and console">Reset</button>
   <button id="share" class="btn ghost" title="Copy a link that restores this snippet">Copy link</button>
   <button id="history" class="btn ghost" title="Restore one of the last 20 runs">History</button>
+  <button id="snippets" class="btn ghost" title="Save and open named snippets">Snippets</button>
   <span class="grow"></span>
   <span class="tip">3 s limit · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs</span>
 </div>
@@ -623,6 +732,30 @@
     <ol id="history-list" class="runs" hidden></ol>
     <div class="actions">
       <button id="history-close" class="btn ghost">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="snippets-modal" hidden>
+  <div class="card wide" role="dialog" aria-modal="true" aria-labelledby="snippets-title">
+    <h2 id="snippets-title">Saved snippets</h2>
+    <p id="snippets-empty">No snippets yet. Save the current buffer under a name and it stays here, even after a reload.</p>
+    <ol id="snippet-list" class="snippets" hidden></ol>
+    <div class="actions">
+      <button id="snippet-save" class="btn accent">Save current code</button>
+      <button id="snippets-close" class="btn ghost">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="name-modal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="name-title">
+    <h2 id="name-title">Save snippet</h2>
+    <input id="snippet-name" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Snippet name" aria-label="Snippet name">
+    <p id="name-hint" class="name-hint"></p>
+    <div class="actions">
+      <button id="name-cancel" class="btn ghost">Cancel</button>
+      <button id="name-confirm" class="btn accent">Save</button>
     </div>
   </div>
 </div>
@@ -1295,16 +1428,34 @@ function workerMain() {
   var historyList = document.getElementById('history-list');
   var historyEmpty = document.getElementById('history-empty');
   var historyClose = document.getElementById('history-close');
+  var snippetsButton = document.getElementById('snippets');
+  var snippetsModal = document.getElementById('snippets-modal');
+  var snippetList = document.getElementById('snippet-list');
+  var snippetsEmpty = document.getElementById('snippets-empty');
+  var snippetSaveButton = document.getElementById('snippet-save');
+  var snippetsClose = document.getElementById('snippets-close');
+  var nameModal = document.getElementById('name-modal');
+  var nameTitle = document.getElementById('name-title');
+  var nameInput = document.getElementById('snippet-name');
+  var nameHint = document.getElementById('name-hint');
+  var nameCancel = document.getElementById('name-cancel');
+  var nameConfirm = document.getElementById('name-confirm');
 
   var K_CODE = 'riff.code';
   var K_SPLIT = 'riff.split';
   var K_HISTORY = 'riff.history';
+  var K_SNIPPETS = 'riff.snippets';
 
   /* The page keeps a bounded record of runs. Each snapshot is trimmed so a
      pathological snippet cannot fill the origin's localStorage quota. */
   var HISTORY_LIMIT = 20;
   var HISTORY_LINES = 100;
   var HISTORY_CHARS = 20000;
+
+  /* Snippets are a separate local library, not a log of runs. The cap keeps
+     the key bounded without hiding the limit from the user. */
+  var SNIPPET_LIMIT = 100;
+  var SNIPPET_NAME_MAX = 60;
 
   var SAMPLE = [
     "const syncStock = async () => {",
@@ -2135,6 +2286,217 @@ function workerMain() {
     historyFocus = null;
   }
 
+  /* ---------------- named snippets ---------------- */
+
+  /* Snippets are stored under their own key, so saving, renaming or deleting
+     one never rewrites the buffer. Opening one only puts its code in the
+     editor: the saved buffer is written when the user edits or runs it. */
+  var snippets = loadSnippets();
+  var snippetsFocus = null;
+  var nameFocus = null;
+  var nameMode = 'save';
+  var nameTarget = null;
+
+  function loadSnippets() {
+    try {
+      var saved = JSON.parse(store.get(K_SNIPPETS) || '[]');
+      if (!Array.isArray(saved)) return [];
+      return saved.filter(function (entry) {
+        return entry && typeof entry.id === 'string' && typeof entry.name === 'string' &&
+          typeof entry.code === 'string' && typeof entry.at === 'number';
+      }).slice(0, SNIPPET_LIMIT);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function persistSnippets() {
+    store.set(K_SNIPPETS, JSON.stringify(snippets));
+    updateSnippetsButton();
+  }
+
+  function updateSnippetsButton() {
+    snippetsButton.textContent = snippets.length ? 'Snippets (' + snippets.length + ')' : 'Snippets';
+  }
+
+  function snippetId() {
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+  }
+
+  function findSnippetByName(name, exceptId) {
+    var wanted = name.toLowerCase();
+    for (var i = 0; i < snippets.length; i++) {
+      if (snippets[i].id !== exceptId && snippets[i].name.toLowerCase() === wanted) return snippets[i];
+    }
+    return null;
+  }
+
+  function renderSnippets() {
+    snippetList.textContent = '';
+    snippetsEmpty.hidden = snippets.length > 0;
+    snippetList.hidden = snippets.length === 0;
+
+    snippets.forEach(function (entry) {
+      var item = document.createElement('li');
+
+      var open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'open';
+      open.title = 'Open "' + entry.name + '" — saved ' + new Date(entry.at).toLocaleString();
+
+      var name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = entry.name;
+
+      var count = entry.code === '' ? 0 : entry.code.split('\n').length;
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = count + (count === 1 ? ' line' : ' lines') + ' · ' + timeLabel(entry.at);
+
+      open.appendChild(name);
+      open.appendChild(meta);
+      open.addEventListener('click', function () { openSnippet(entry); });
+
+      var actions = document.createElement('span');
+      actions.className = 'row-actions';
+
+      var rename = document.createElement('button');
+      rename.type = 'button';
+      rename.className = 'mini snip-rename';
+      rename.textContent = 'Rename';
+      rename.title = 'Rename "' + entry.name + '"';
+      rename.addEventListener('click', function () { openRenameSnippet(entry); });
+
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'mini snip-delete';
+      remove.textContent = 'Delete';
+      remove.title = 'Delete "' + entry.name + '"';
+      remove.addEventListener('click', function () { deleteSnippet(entry); });
+
+      actions.appendChild(rename);
+      actions.appendChild(remove);
+      item.appendChild(open);
+      item.appendChild(actions);
+      snippetList.appendChild(item);
+    });
+  }
+
+  function openSnippet(entry) {
+    commitRun();
+    haltWorker();
+    dropShareHash();
+
+    codeEl.value = entry.code;
+    paint();
+
+    clearConsole();
+    addLine('info', 'Opened "' + entry.name + '". Press Run to execute it.', true);
+
+    closeSnippets();
+    codeEl.focus();
+  }
+
+  function deleteSnippet(entry) {
+    var question = 'Delete the snippet "' + entry.name + '"? This cannot be undone.';
+    if (!window.confirm(question)) return;
+
+    snippets = snippets.filter(function (item) { return item.id !== entry.id; });
+    persistSnippets();
+    renderSnippets();
+
+    var next = snippetList.querySelector('.open');
+    (next || snippetSaveButton).focus();
+  }
+
+  function openSaveSnippet() {
+    nameMode = 'save';
+    nameTarget = null;
+    nameTitle.textContent = 'Save snippet';
+    nameHint.textContent = 'Saving under an existing name updates that snippet.';
+    nameHint.classList.remove('bad');
+    nameInput.value = '';
+    nameConfirm.textContent = 'Save';
+    showNameModal();
+  }
+
+  function openRenameSnippet(entry) {
+    nameMode = 'rename';
+    nameTarget = entry;
+    nameTitle.textContent = 'Rename snippet';
+    nameHint.textContent = 'The code and its place in the list stay the same.';
+    nameHint.classList.remove('bad');
+    nameInput.value = entry.name;
+    nameConfirm.textContent = 'Rename';
+    showNameModal();
+  }
+
+  function showNameModal() {
+    nameFocus = document.activeElement;
+    nameModal.hidden = false;
+    nameInput.focus();
+    nameInput.select();
+  }
+
+  function closeNameModal() {
+    if (nameModal.hidden) return;
+    nameModal.hidden = true;
+    var back = nameFocus && document.contains(nameFocus) ? nameFocus : snippetSaveButton;
+    if (back && back.focus) back.focus();
+    nameFocus = null;
+  }
+
+  function commitSnippetName() {
+    var name = nameInput.value.replace(/\s+/g, ' ').trim();
+    if (!name) {
+      nameHint.textContent = 'Give the snippet a name.';
+      nameHint.classList.add('bad');
+      nameInput.focus();
+      return;
+    }
+
+    if (name.length > SNIPPET_NAME_MAX) name = name.slice(0, SNIPPET_NAME_MAX);
+
+    if (nameMode === 'rename' && nameTarget) {
+      if (findSnippetByName(name, nameTarget.id)) {
+        nameHint.textContent = 'Another snippet already uses this name.';
+        nameHint.classList.add('bad');
+        nameInput.focus();
+        return;
+      }
+      nameTarget.name = name;
+    } else {
+      var existing = findSnippetByName(name);
+      if (existing) {
+        existing.code = codeEl.value;
+        existing.at = Date.now();
+      } else {
+        snippets.unshift({ id: snippetId(), name: name, code: codeEl.value, at: Date.now() });
+        if (snippets.length > SNIPPET_LIMIT) snippets.length = SNIPPET_LIMIT;
+      }
+      snippets.sort(function (a, b) { return b.at - a.at; });
+    }
+
+    persistSnippets();
+    renderSnippets();
+    closeNameModal();
+  }
+
+  function openSnippets() {
+    renderSnippets();
+    snippetsFocus = document.activeElement;
+    snippetsModal.hidden = false;
+    var first = snippetList.querySelector('.open');
+    (first || snippetSaveButton).focus();
+  }
+
+  function closeSnippets() {
+    if (snippetsModal.hidden) return;
+    snippetsModal.hidden = true;
+    if (snippetsFocus && snippetsFocus.focus) snippetsFocus.focus();
+    snippetsFocus = null;
+  }
+
   /* ---------------- clear dialog ---------------- */
 
   var lastFocus = null;
@@ -2205,7 +2567,7 @@ function workerMain() {
   }
 
   function run() {
-    if (!modalEl.hidden || !historyModal.hidden || running) return;
+    if (!modalEl.hidden || !historyModal.hidden || !snippetsModal.hidden || !nameModal.hidden || running) return;
 
     var code = codeEl.value;
 
@@ -2457,6 +2819,22 @@ function workerMain() {
   });
 
   window.addEventListener('keydown', function (event) {
+    if (!nameModal.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeNameModal();
+      }
+      return;
+    }
+
+    if (!snippetsModal.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSnippets();
+      }
+      return;
+    }
+
     if (!historyModal.hidden) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -2485,6 +2863,18 @@ function workerMain() {
   shareButton.addEventListener('click', shareLink);
   historyButton.addEventListener('click', openHistory);
   historyClose.addEventListener('click', closeHistory);
+  snippetsButton.addEventListener('click', openSnippets);
+  snippetsClose.addEventListener('click', closeSnippets);
+  snippetSaveButton.addEventListener('click', openSaveSnippet);
+  nameCancel.addEventListener('click', closeNameModal);
+  nameConfirm.addEventListener('click', commitSnippetName);
+
+  nameInput.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitSnippetName();
+    }
+  });
 
   document.getElementById('cancel').addEventListener('click', closeClearDialog);
   document.getElementById('confirm').addEventListener('click', clearEverything);
@@ -2495,6 +2885,14 @@ function workerMain() {
 
   historyModal.addEventListener('mousedown', function (event) {
     if (event.target === historyModal) closeHistory();
+  });
+
+  snippetsModal.addEventListener('mousedown', function (event) {
+    if (event.target === snippetsModal) closeSnippets();
+  });
+
+  nameModal.addEventListener('mousedown', function (event) {
+    if (event.target === nameModal) closeNameModal();
   });
 
   /* ---------------- splitter ---------------- */
@@ -2545,6 +2943,7 @@ function workerMain() {
     }
 
     updateHistoryButton();
+    updateSnippetsButton();
     paint();
   }
 

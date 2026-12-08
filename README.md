@@ -60,6 +60,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
 - **Persistent local buffer** — the current code and editor/console split are saved in `localStorage`.
 - **Run history** — the last 20 runs keep their code and output in `localStorage`; open `History` and click one to restore it, even after a reload.
+- **Named snippets** — save the buffer under a name, then open, rename or delete it later. Snippets live in `localStorage` separately from the current buffer, so opening one does not overwrite the saved buffer until you edit or run it.
 - **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
 - **Static and dependency-free** — the app is a single HTML page with no build step, backend or account.
 
@@ -90,6 +91,7 @@ riff/
 ├── tests/
 │   ├── server.js               # Dependency-free static server for the tests
 │   ├── history.spec.js         # Run history restore and 20-run cap
+│   ├── snippets.spec.js        # Named snippet save, reload, rename and delete
 │   └── smoke.spec.js           # Console order and error-line mapping
 ├── package.json                # Test-only dev dependencies
 ├── playwright.config.js        # Test runner configuration
@@ -152,6 +154,8 @@ The console is cleared before every run. Change the code and run it again to rep
 
 Every completed, stopped or timed-out run is kept in `History` with its code and output. The button shows how many runs are stored (up to 20); clicking an entry restores the snippet and its console lines without running anything. History is saved in `localStorage`, so it is still there after a reload.
 
+`Snippets` keeps a separate local library. Save the current buffer under a name, then click an entry to load it, or use `Rename` and `Delete`. Saving under an existing name updates that snippet. Opening a snippet does not overwrite the saved buffer until you edit or run the code, so a reload brings back the buffer you had before.
+
 Press `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
 
 Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
@@ -169,15 +173,16 @@ Each run has a hard 3-second budget. A snippet that is still busy after that is 
 
 ## Configuration
 
-Riff has no configuration file or account system. It stores three values in the browser's `localStorage` for the current site origin:
+Riff has no configuration file or account system. It stores four values in the browser's `localStorage` for the current site origin:
 
 | Key | Contents |
 |---|---|
 | `riff.code` | Last editor buffer |
 | `riff.split` | Editor height in pixels |
 | `riff.history` | Last 20 runs: code, output lines and timestamps |
+| `riff.snippets` | Named snippets: id, name, code and save time (up to 100) |
 
-The saved buffer and history belong to the browser profile and are not shared between users or devices. Clearing site data resets them.
+The saved buffer, history and snippets belong to the browser profile and are not shared between users or devices. Clearing site data resets them.
 
 ## How It Works
 
@@ -231,10 +236,11 @@ Before committing, manually check:
 7. Press `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
 8. Run a snippet, reload, open `History` and confirm that the run and its output come back with one click.
 9. Log a 200-key object and confirm that it stays folded, expands on click, and that `console.table` renders a grid.
+10. Save a snippet, reload, open it, and confirm that the previous buffer comes back after another reload until you edit or run the snippet.
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md), starting with named snippets. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md), starting with curated examples. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 
