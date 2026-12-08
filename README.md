@@ -1,7 +1,7 @@
 # <p align="center">Riff</p>
 
 <p align="center">
-  <strong>A focused JavaScript playground with an editor and an embedded console.</strong>
+  <strong>A JavaScript playground in one HTML file.</strong>
 </p>
 
 <p align="center">
@@ -16,240 +16,54 @@
   <img src="https://img.shields.io/badge/Version-1.3.0-blue?style=for-the-badge" alt="Version">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/Runtime-Browser-6da55f?style=for-the-badge" alt="Runtime">
-  <img src="https://img.shields.io/badge/Hosting-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Hosting">
 </p>
 
-## Table of Contents
+Riff is a small browser-based JavaScript playground. Write a snippet, press `Run` or `Ctrl+Enter`, and read the result in the console below. No DevTools, build step, backend or account.
 
-- [Project Overview](#project-overview)
-- [Features](#features)
-- [Tech Stack](#tech-stack)
-- [Project Structure](#project-structure)
-- [Getting Started](#getting-started)
-  - [Prerequisites](#prerequisites)
-  - [Installation](#installation)
-  - [Quick Start](#quick-start)
-- [Usage](#usage)
-- [Configuration](#configuration)
-- [How It Works](#how-it-works)
-- [Deployment](#deployment)
-- [Development](#development)
-- [Roadmap](#roadmap)
-- [License](#license)
-
-## Project Overview
-
-Riff is a small browser-based JavaScript playground. The page has exactly two working areas: a code editor on top and an output console below. Write a snippet, press `Run` or `Ctrl+Enter`, and read the result without opening DevTools.
-
-Riff is designed for one short feedback loop: change a line, run the code, and see what the browser actually does. Every run starts in a fresh Web Worker, so timers and pending tasks from the previous run do not leak into the next result.
-
-The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-beta.vercel.app/).
+The live version is at [riff-nine-beta.vercel.app](https://riff-nine-beta.vercel.app/).
 
 ## Features
 
-- **Editor and console** — write code above, read output below. No DevTools needed.
-- **Safe execution** — every run starts in a fresh Web Worker with a 3-second limit and a `Stop` button.
-- **Readable output** — collapsible object inspector, table view, run time and error lines that point to the editor.
-- **Local workspace** — the buffer, last 20 runs and named snippets stay in `localStorage` across reloads.
+- **Editor and console** — code above, output below.
+- **Safe execution** — a fresh Web Worker for every run, a 3-second limit and a `Stop` button.
+- **Readable output** — collapsible objects, tables, run time and error lines linked to the editor.
+- **Local workspace** — the buffer, last 20 runs and named snippets survive reloads.
 - **Sharing and export** — compressed `#code=` links, `.js` download and console copy.
-- **Keyboard-first** — run, comment, indent and open blocks from the editor; the utilities menu works with arrows and `Esc`.
-- **Installable and offline** — a manifest and service worker let the app reopen without a network.
-- **One file, zero dependencies** — `index.html` is the whole app; no build, backend or account.
-- **Works on a phone** — the toolbar collapses, and the editor and console stay usable down to 390 px.
-
-## Tech Stack
-
-| Area | Technology |
-|---|---|
-| UI | HTML, CSS and vanilla JavaScript |
-| Code execution | Sandboxed Web Worker created from a Blob URL |
-| Communication | `postMessage` |
-| Persistence | Browser `localStorage` |
-| Offline shell | Web app manifest + service worker (`sw.js`) |
-| Testing | Playwright smoke tests in GitHub Actions |
-| Hosting | Vercel (static, no build) |
-| License | MIT |
-
-## Project Structure
-
-```text
-riff/
-├── index.html                  # Complete application
-├── manifest.webmanifest        # Install metadata: name, icons, standalone display
-├── sw.js                       # Service worker caching the shell for offline use
-├── assets/
-│   ├── icon.svg                # Riff icon
-│   ├── icon-192.png            # Install icon, 192 px
-│   ├── icon-512.png            # Install icon, 512 px
-│   ├── icon-maskable.svg       # Maskable icon source
-│   ├── icon-maskable-512.png   # Maskable install icon
-│   ├── apple-touch-icon.png    # iOS home-screen icon
-│   ├── preview.png             # README preview
-│   ├── og.svg                  # Social card source
-│   └── og.png                  # Social preview card (Open Graph)
-├── .github/workflows/
-│   ├── release.yml             # GitHub Releases only, no deployment
-│   └── test.yml                # Playwright smoke test on pushes and PRs
-├── tests/
-│   ├── server.js               # Dependency-free static server for the tests
-│   ├── helpers.js              # Shared helpers for opening the utilities menu
-│   ├── export.spec.js          # Blob download and console-output copy
-│   ├── history.spec.js         # Run history restore and 20-run cap
-│   ├── mobile.spec.js          # 390 px layout, dialogs and console scrolling
-│   ├── pwa.spec.js             # Manifest, installability and offline reload
-│   ├── snippets.spec.js        # Named snippet save, reload, rename and delete
-│   └── smoke.spec.js           # Console order and error-line mapping
-├── package.json                # Test-only dev dependencies
-├── playwright.config.js        # Test runner configuration
-├── .vercelignore               # Keeps docs and test tooling out of the site
-├── run.sh                      # Optional local app-window launcher
-├── riff.desktop                # Optional Linux desktop entry
-├── README.md                   # English documentation
-├── README.ru.md                # Russian documentation
-├── ROADMAP.md                  # Phased plan for the project
-├── AGENTS.md                   # Guidelines for coding agents
-└── LICENSE                     # MIT license
-```
-
-## Getting Started
-
-### Prerequisites
-
-- A modern browser with JavaScript enabled.
-- No Node.js, package manager or build tools are required to use the app.
-- Node.js 18+ is needed only to run the test suite.
-
-### Installation
-
-No installation is needed for the hosted version. Open the [live Riff page](https://riff-nine-beta.vercel.app/) in a browser.
-
-To work with the source locally:
-
-```bash
-git clone https://github.com/nightrunner91/riff.git
-cd riff
-```
-
-### Quick Start
-
-Open `index.html` directly or serve the repository with any static HTTP server:
-
-```bash
-xdg-open index.html
-```
-
-Linux users can also use the optional standalone-window launcher:
-
-```bash
-chmod +x run.sh
-./run.sh
-```
-
-The launcher resolves `index.html` from its own location, so the clone can live anywhere and run under any user. It uses the first Chromium-based browser it finds (`brave`, `chromium`, `google-chrome` or `microsoft-edge`); set `RIFF_BROWSER=/path/to/browser` to pick another. `riff.desktop` finds `run.sh` the same way, so it works straight from the clone.
-
-The launcher is a convenience for local use only. The primary version of Riff is the web page.
+- **Installable and offline** — the app reopens without a network.
+- **One file, zero dependencies** — `index.html` is the whole app.
 
 ## Usage
 
 1. Open the [live app](https://riff-nine-beta.vercel.app/).
-2. Paste or write JavaScript in the editor.
+2. Write JavaScript in the editor.
 3. Press `Run` or `Ctrl+Enter` (`Cmd+Enter` on macOS).
-4. Read the output in the console below the editor.
+4. Read the output below.
 
-The console is cleared before every run. Change the code and run it again to replace the previous result. `Clear` in the console header empties the output without touching the editor or the saved buffer.
+The `⋯` menu in the top bar holds `Copy link`, `History`, `Snippets` and `Export`. The console is cleared before each run; `Clear` empties it without touching the code.
 
-The `⋯` button in the top bar opens the utilities menu: `Copy link`, `History`, `Snippets` and `Export`. The menu closes with `Esc`, a click outside it, or after choosing an action that opens a dialog.
-
-Every completed, stopped or timed-out run is kept in `History` with its code and output. The menu entry shows how many runs are stored (up to 20); clicking an entry restores the snippet and its console lines without running anything. History is saved in `localStorage`, so it is still there after a reload.
-
-`Snippets` keeps a separate local library. Save the current buffer under a name, then click an entry to load it, or use `Rename` and `Delete`. Saving under an existing name updates that snippet. Opening a snippet does not overwrite the saved buffer until you edit or run the code, so a reload brings back the buffer you had before.
-
-Open `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
-
-Open `Export` to take the work out of the browser. `Download .js` saves the current buffer as `snippet-YYYYMMDD-HHMMSS.js`; `Copy output` puts the console text on the clipboard. The copy uses the flat text form of each kept line, with the same truncation notice the console shows when it dropped lines. Neither action contacts a server; the file is a Blob URL and the clipboard call stays local.
-
-After the first online visit the service worker caches the app shell. Reloading with the network disabled still opens the editor and runs snippets, and Chromium-based browsers offer to install Riff as a standalone window. Offline mode covers the app itself: the first visit must be online, and a snippet that calls `fetch` still needs a network. Opening `index.html` from `file://` skips the service worker, so the page works but cannot be installed.
-
-Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` or `Esc` to terminate the worker immediately.
-
-On a phone the layout keeps working. The toolbar keeps only `Run`, `Reset` and the utilities menu, the editor uses a larger font so mobile Safari does not zoom on focus, and the footer shortens to its note and the GitHub link. The console scrolls normally and every dialog and menu opens fully inside the viewport. Riff is still designed for a keyboard and a larger screen: the editor is the place to do real work.
-
-### Keyboard Shortcuts
+## Shortcuts
 
 | Shortcut | Action |
 |---|---|
-| `Ctrl`/`Cmd` + `Enter` | Run the buffer |
-| `Ctrl`/`Cmd` + `/` | Toggle `//` on the current line or selection |
+| `Ctrl`/`Cmd` + `Enter` | Run |
+| `Ctrl`/`Cmd` + `/` | Toggle `//` |
 | `Esc` | Stop a run, or leave the editor when idle |
-| `Tab` | Indent by two spaces |
-| `Shift` + `Tab` | Outdent |
-| `Enter` | Auto-indent and open blocks between matching brackets |
-| Drag the bar between panes | Resize the editor and console (mouse or touch) |
+| `Tab` / `Shift` + `Tab` | Indent / outdent |
+| `Enter` | Auto-indent and open blocks |
 
-The editor keeps `Tab` for indentation. Press `Esc` when no run is active to leave it, then `Tab` moves through the toolbar and the console controls. In the utilities menu, `ArrowUp`/`ArrowDown` move between entries, `Esc` closes the menu and returns focus to its button.
+## Run locally
 
-## Configuration
-
-Riff has no configuration file or account system. It stores four values in the browser's `localStorage` for the current site origin:
-
-| Key | Contents |
-|---|---|
-| `riff.code` | Last editor buffer |
-| `riff.split` | Editor height in pixels |
-| `riff.history` | Last 20 runs: code, output lines and timestamps |
-| `riff.snippets` | Named snippets: id, name, code and save time (up to 100) |
-
-The saved buffer, history and snippets belong to the browser profile and are not shared between users or devices. Clearing site data resets them.
-
-## How It Works
-
-1. `run()` clears the console and creates a fresh Web Worker from a Blob URL.
-2. The worker patches `console.*` and sends formatted records to the page with `postMessage` in batches. Structured values also carry a capped tree, which the page renders as collapsible nodes and a table for arrays of records. A logged `Promise` is sent as a placeholder and patched once it settles, so the line ends up showing `{<fulfilled>: …}` or `{<rejected>: …}`.
-3. The page appends log lines once per animation frame and stops at 1000 lines, showing how many lines were dropped.
-4. User code runs inside an async wrapper, which enables top-level `await`.
-5. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.
-6. Errors are formatted inside the worker and their stack frames are mapped back to editor lines.
-7. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
-8. `Copy link` compresses the buffer with `CompressionStream('deflate-raw')`, encodes it as base64url and puts it in `location.hash`; opening the link decodes it in the page without contacting a server.
-9. `Export` writes the buffer through `Blob` + `URL.createObjectURL`, and copies the console text through the clipboard API (with a hidden-textarea fallback). Both paths are local.
-10. A service worker caches `index.html`, the manifest and the icons on the first visit. Navigation is network-first with a cache fallback; every other request, including a snippet's `fetch`, goes to the network untouched.
-
-The worker cannot access the parent page, its DOM, `localStorage`, the clipboard or the user's filesystem. DOM APIs such as `document` and `window` do not exist inside the worker. The app itself is static; code is executed in the visitor's browser, not on a server.
-
-## Deployment
-
-The live site is hosted on Vercel and linked to this GitHub repository. A push to `main` publishes to production; any other branch or pull request gets a preview deployment with its own URL.
-
-The project uses the **Other** framework preset with no build command and the repository root as the output directory. [`.vercelignore`](.vercelignore) keeps documentation, launcher files, workflows and test tooling out of the deployment, so `/README.md` and `/ROADMAP.md` return `404` on the live site.
-
-`index.html`, `manifest.webmanifest`, `sw.js` and the icons in `assets/` are the whole site. The service worker is registered at the site root, and Vercel serves the files with the right content types and HTTPS, which the browser requires for service workers and installation. No extra Vercel setting is needed.
-
-To deploy your own fork:
-
-1. Import the repository in Vercel with the **Other** preset, no build command and the root directory as output.
-2. Keep the production branch set to `main`.
-3. Push to `main` for production, or to any branch for a preview URL.
-
-No server, environment variables or build step is required. GitHub Actions is used for tests and releases only, not hosting.
-
-### Releases
-
-1. Update the `version` field in `package.json` and `package-lock.json`, the Version badge in both READMEs, and the service worker cache name in `sw.js`.
-2. Commit the change, push `main`, and confirm the Vercel production deployment.
-3. Tag that commit and push the tag:
+Open `index.html` directly, or serve the folder:
 
 ```bash
-git tag v1.3.0
-git push origin v1.3.0
+git clone https://github.com/nightrunner91/riff.git
+cd riff
+python3 -m http.server 8000
 ```
 
-The `release.yml` workflow runs on `v*` tags and creates a GitHub Release with generated notes. It does not deploy anything; hosting stays with Vercel.
+Then open `http://localhost:8000`.
 
-## Development
-
-Edit `index.html` and reload the page. There is no build step.
-
-The smoke tests are the only part of the repository that uses npm. They open the page in Chromium, type a snippet, run it and check the console:
+Tests are optional and need Node.js 18+:
 
 ```bash
 npm ci
@@ -257,34 +71,17 @@ npx playwright install chromium
 npm test
 ```
 
-The suite starts its own static server, so nothing else needs to be running. CI runs the same command in `.github/workflows/test.yml`; a broken console or run pipeline fails the job.
+## Deploy
 
-Before committing, manually check:
+The site is static: `index.html`, `manifest.webmanifest`, `sw.js` and `assets/`. Push to `main` and Vercel publishes it; there is no build command or environment variable.
 
-1. Run the event-loop example and compare the output order.
-2. Run `while (true) {}` and confirm that the page stays responsive, `Stop` appears and a timeout message arrives after about 3 seconds.
-3. Run an infinite `setInterval` and press `Stop`; confirm that output stops and `Stop` disappears.
-4. Throw inside `setTimeout` and check that the reported line matches the editor.
-5. Reload the page and confirm that the buffer is restored.
-6. Run `for (;;) console.log(1)` and confirm that the page stays responsive while the console stops at 1000 lines and reports how many were dropped.
-7. Open the utilities menu, choose `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
-8. Run a snippet, reload, open `History` from the utilities menu and confirm that the run and its output come back with one click.
-9. Log a 200-key object and confirm that it stays folded, expands on click, and that `console.table` renders a grid.
-10. Save a snippet, reload, open it, and confirm that the previous buffer comes back after another reload until you edit or run the snippet.
-11. Open `Export` from the utilities menu, download the `.js` file and confirm that it matches the buffer; copy the output and confirm the text and truncation notice.
-12. Load the page online, switch DevTools to offline and reload: the editor opens and a snippet runs. Confirm the browser offers to install Riff.
-13. Open DevTools device mode at 390 px wide: `Run`, `Reset` and the utilities button are visible and clickable, nothing scrolls sideways, all four menu entries fit, and the console scrolls.
+To publish a GitHub Release, tag the commit:
 
-## Roadmap
-
-The next steps are tracked in [ROADMAP.md](ROADMAP.md). Curated examples are deferred by the maintainer for now. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-<p align="center">
-  Built with ❤ by <a href="https://t.me/nightrunner91">nightrunner91</a>
-</p>
+[MIT](LICENSE).
