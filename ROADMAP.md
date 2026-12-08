@@ -48,7 +48,7 @@ The goal of this phase is that the public page survives real users and looks int
 
 - [x] **Move deployment from GitHub Pages to Vercel.**
   - Project settings: framework preset "Other", no build command, output directory is the repository root; production branch is `main`.
-  - Add `.vercelignore` so docs, launcher scripts, workflows and scratch files are not published (`README*`, `ROADMAP.md`, `AGENTS.md`, `run.sh`, `riff.desktop`, `.github/`, `assets/test.js`).
+  - Add `.vercelignore` so docs, launcher scripts and workflows are not published (`README*`, `ROADMAP.md`, `AGENTS.md`, `run.sh`, `riff.desktop`, `.github/`).
   - Add `vercel.json` only if a concrete setting requires it; a plain static `index.html` needs no build.
   - Remove `.github/workflows/pages.yml` and disable Pages in repository settings.
   - Update both READMEs: deployment section, tech-stack table, badges and the live URL. Replace the GitHub Pages badge with a Vercel one.
@@ -60,8 +60,9 @@ The goal of this phase is that the public page survives real users and looks int
   - Remove absolute `/home/...` paths from `run.sh` and `riff.desktop`; resolve the script directory instead.
   - Acceptance: cloning the repo and running the launcher works on another machine and another user.
 
-- [ ] **Clean up leftover scratch files.**
-  - `assets/test.js` is untracked. Either turn it into a curated example or remove it; do not ship it by accident.
+- [x] **Clean up leftover scratch files.**
+  - `assets/test.js` was an untracked debugging leftover; it has been deleted and its `.vercelignore` entry removed.
+  - Acceptance: nothing untracked or scratch-like is shipped; the deploy has no stray files.
 
 ### First impression
 
