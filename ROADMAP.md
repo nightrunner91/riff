@@ -85,7 +85,7 @@ The goal of this phase is that the public page survives real users and looks int
 
 ## Phase 2 — Useful every day
 
-- [ ] **Run history.**
+- [x] **Run history.**
   - Keep the last 20 run snapshots in `localStorage`; restore any of them with one click.
   - Acceptance: after a reload, previous runs are still restorable.
 

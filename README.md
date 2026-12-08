@@ -59,6 +59,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
 - **Persistent local buffer** — the current code and editor/console split are saved in `localStorage`.
+- **Run history** — the last 20 runs keep their code and output in `localStorage`; open `History` and click one to restore it, even after a reload.
 - **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
 - **Static and dependency-free** — the app is a single HTML page with no build step, backend or account.
 
@@ -88,6 +89,7 @@ riff/
 │   └── test.yml                # Playwright smoke test on pushes and PRs
 ├── tests/
 │   ├── server.js               # Dependency-free static server for the tests
+│   ├── history.spec.js         # Run history restore and 20-run cap
 │   └── smoke.spec.js           # Console order and error-line mapping
 ├── package.json                # Test-only dev dependencies
 ├── playwright.config.js        # Test runner configuration
@@ -148,6 +150,8 @@ The launcher is a convenience for local use only. The primary version of Riff is
 
 The console is cleared before every run. Change the code and run it again to replace the previous result.
 
+Every completed, stopped or timed-out run is kept in `History` with its code and output. The button shows how many runs are stored (up to 20); clicking an entry restores the snippet and its console lines without running anything. History is saved in `localStorage`, so it is still there after a reload.
+
 Press `Copy link` to put the current snippet in the address bar as a compressed `#code=` fragment. Opening that URL in another browser restores the exact code without a server. The link does not overwrite the buffer saved in that browser until you edit or run the snippet there.
 
 Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
@@ -165,14 +169,15 @@ Each run has a hard 3-second budget. A snippet that is still busy after that is 
 
 ## Configuration
 
-Riff has no configuration file or account system. It stores two values in the browser's `localStorage` for the current site origin:
+Riff has no configuration file or account system. It stores three values in the browser's `localStorage` for the current site origin:
 
 | Key | Contents |
 |---|---|
 | `riff.code` | Last editor buffer |
 | `riff.split` | Editor height in pixels |
+| `riff.history` | Last 20 runs: code, output lines and timestamps |
 
-The saved buffer belongs to the browser profile and is not shared between users or devices. Clearing site data resets it.
+The saved buffer and history belong to the browser profile and are not shared between users or devices. Clearing site data resets them.
 
 ## How It Works
 
@@ -224,10 +229,11 @@ Before committing, manually check:
 5. Reload the page and confirm that the buffer is restored.
 6. Run `for (;;) console.log(1)` and confirm that the page stays responsive while the console stops at 1000 lines and reports how many were dropped.
 7. Press `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
+8. Run a snippet, reload, open `History` and confirm that the run and its output come back with one click.
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md): run history and a real object inspector. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md), starting with a real object inspector. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 

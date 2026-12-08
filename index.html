@@ -354,6 +354,76 @@
 
   .card .btn.danger:hover { background: #f0645c; }
 
+  /* ---------- run history ---------- */
+
+  #history-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, .55);
+  }
+
+  #history-modal[hidden] { display: none; }
+
+  .card.wide { width: min(560px, 100%); }
+
+  .runs {
+    max-height: 46vh;
+    margin: 0 0 16px;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+
+  .runs li + li { border-top: 1px solid var(--line); }
+
+  .runs button {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    color: var(--fg);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .runs button:hover { background: var(--panel-hi); }
+
+  .runs button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .runs .when {
+    color: var(--faint);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  .runs .preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .runs .meta {
+    color: var(--faint);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
 </style>
 </head>
 <body>
@@ -369,6 +439,7 @@
   <button id="stop" class="btn ghost" hidden title="Stop execution">Stop</button>
   <button id="clear" class="btn ghost" title="Reset editor and console">Reset</button>
   <button id="share" class="btn ghost" title="Copy a link that restores this snippet">Copy link</button>
+  <button id="history" class="btn ghost" title="Restore one of the last 20 runs">History</button>
   <span class="grow"></span>
   <span class="tip">3 s limit · <kbd>Ctrl</kbd> + <kbd>Enter</kbd> runs</span>
 </div>
@@ -384,6 +455,17 @@
     <div class="actions">
       <button id="cancel" class="btn ghost">Cancel</button>
       <button id="confirm" class="btn accent danger">Reset</button>
+    </div>
+  </div>
+</div>
+
+<div id="history-modal" hidden>
+  <div class="card wide" role="dialog" aria-modal="true" aria-labelledby="history-title">
+    <h2 id="history-title">Recent runs</h2>
+    <p id="history-empty">No runs yet. Press Run and the last 20 runs stay here, even after a reload.</p>
+    <ol id="history-list" class="runs" hidden></ol>
+    <div class="actions">
+      <button id="history-close" class="btn ghost">Close</button>
     </div>
   </div>
 </div>
@@ -819,10 +901,22 @@ function workerMain() {
   var stopButton = document.getElementById('stop');
   var clearButton = document.getElementById('clear');
   var shareButton = document.getElementById('share');
+  var historyButton = document.getElementById('history');
   var modalEl = document.getElementById('modal');
+  var historyModal = document.getElementById('history-modal');
+  var historyList = document.getElementById('history-list');
+  var historyEmpty = document.getElementById('history-empty');
+  var historyClose = document.getElementById('history-close');
 
   var K_CODE = 'riff.code';
   var K_SPLIT = 'riff.split';
+  var K_HISTORY = 'riff.history';
+
+  /* The page keeps a bounded record of runs. Each snapshot is trimmed so a
+     pathological snippet cannot fill the origin's localStorage quota. */
+  var HISTORY_LIMIT = 20;
+  var HISTORY_LINES = 100;
+  var HISTORY_CHARS = 20000;
 
   var SAMPLE = [
     "const syncStock = async () => {",
@@ -1004,6 +1098,7 @@ function workerMain() {
 
   function addLine(level, text, system) {
     pendingLines.push([level, text, system === true]);
+    recordLine(level, text);
     scheduleRender();
   }
 
@@ -1056,6 +1151,10 @@ function workerMain() {
     if (renderFrame !== null) {
       cancelAnimationFrame(renderFrame);
       renderFrame = null;
+    }
+    if (currentRun) {
+      currentRun.lines = [];
+      currentRun.total = 0;
     }
     renderedLines = 0;
     droppedLines = 0;
@@ -1162,6 +1261,152 @@ function workerMain() {
     }, 1600);
   }
 
+  /* ---------------- run history ---------------- */
+
+  /* A snapshot is the code plus the lines the console showed. Restoring one
+     puts both back without running anything, so the last runs survive a
+     reload and never touch the network. */
+  var runs = loadRuns();
+  var currentRun = null;
+  var historyFocus = null;
+
+  function loadRuns() {
+    try {
+      var saved = JSON.parse(store.get(K_HISTORY) || '[]');
+      if (!Array.isArray(saved)) return [];
+      return saved.filter(function (entry) {
+        return entry && typeof entry.at === 'number' && typeof entry.code === 'string' &&
+          Array.isArray(entry.lines);
+      }).slice(0, HISTORY_LIMIT);
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function recordLine(level, text) {
+    if (!currentRun) return;
+    currentRun.total += 1;
+    if (currentRun.lines.length < HISTORY_LINES) {
+      currentRun.lines.push([level, String(text)]);
+    }
+  }
+
+  function startRunRecord(code) {
+    currentRun = { at: Date.now(), code: code, lines: [], total: 0 };
+  }
+
+  function commitRun() {
+    if (!currentRun) return;
+    var entry = currentRun;
+    currentRun = null;
+
+    var chars = 0;
+    var lines = [];
+    for (var i = 0; i < entry.lines.length && lines.length < HISTORY_LINES; i++) {
+      var text = resolveTokens(entry.lines[i][1]);
+      if (chars + text.length > HISTORY_CHARS) break;
+      chars += text.length;
+      lines.push([entry.lines[i][0], text]);
+    }
+    if (lines.length < entry.total) {
+      lines.push(['info', '… output truncated in this snapshot']);
+    }
+
+    runs.unshift({ at: entry.at, code: entry.code, lines: lines });
+    if (runs.length > HISTORY_LIMIT) runs.length = HISTORY_LIMIT;
+    store.set(K_HISTORY, JSON.stringify(runs));
+    updateHistoryButton();
+  }
+
+  function updateHistoryButton() {
+    historyButton.textContent = runs.length ? 'History (' + runs.length + ')' : 'History';
+  }
+
+  function twoDigits(number) {
+    return number < 10 ? '0' + number : String(number);
+  }
+
+  function timeLabel(at) {
+    var date = new Date(at);
+    var clock = twoDigits(date.getHours()) + ':' + twoDigits(date.getMinutes());
+    if (date.toDateString() === new Date().toDateString()) return clock;
+    return twoDigits(date.getMonth() + 1) + '/' + twoDigits(date.getDate()) + ' ' + clock;
+  }
+
+  function previewText(code) {
+    var lines = code.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].trim()) return lines[i].trim();
+    }
+    return '(empty snippet)';
+  }
+
+  function renderRuns() {
+    historyList.textContent = '';
+    historyEmpty.hidden = runs.length > 0;
+    historyList.hidden = runs.length === 0;
+
+    runs.forEach(function (entry) {
+      var item = document.createElement('li');
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.title = new Date(entry.at).toLocaleString() + ' — click to restore this run';
+
+      var when = document.createElement('span');
+      when.className = 'when';
+      when.textContent = timeLabel(entry.at);
+
+      var preview = document.createElement('span');
+      preview.className = 'preview';
+      preview.textContent = previewText(entry.code);
+
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      meta.textContent = entry.lines.length + (entry.lines.length === 1 ? ' line' : ' lines');
+
+      button.appendChild(when);
+      button.appendChild(preview);
+      button.appendChild(meta);
+      button.addEventListener('click', function () { restoreRun(entry); });
+
+      item.appendChild(button);
+      historyList.appendChild(item);
+    });
+  }
+
+  function restoreRun(entry) {
+    commitRun();
+    haltWorker();
+    dropShareHash();
+
+    codeEl.value = entry.code;
+    store.set(K_CODE, entry.code);
+    paint();
+
+    clearConsole();
+    for (var i = 0; i < entry.lines.length; i++) {
+      addLine(entry.lines[i][0], entry.lines[i][1]);
+    }
+
+    closeHistory();
+    codeEl.focus();
+  }
+
+  function openHistory() {
+    renderRuns();
+    historyFocus = document.activeElement;
+    historyModal.hidden = false;
+    var first = historyList.querySelector('button');
+    (first || historyClose).focus();
+  }
+
+  function closeHistory() {
+    if (historyModal.hidden) return;
+    historyModal.hidden = true;
+    if (historyFocus && historyFocus.focus) historyFocus.focus();
+    historyFocus = null;
+  }
+
   /* ---------------- clear dialog ---------------- */
 
   var lastFocus = null;
@@ -1180,6 +1425,7 @@ function workerMain() {
   }
 
   function clearEverything() {
+    commitRun();
     haltWorker();
     dropShareHash();
     codeEl.value = '';
@@ -1231,14 +1477,16 @@ function workerMain() {
   }
 
   function run() {
-    if (!modalEl.hidden || running) return;
+    if (!modalEl.hidden || !historyModal.hidden || running) return;
 
     var code = codeEl.value;
 
     dropShareHash();
     store.set(K_CODE, code);
+    commitRun();
     haltWorker();
     clearConsole();
+    startRunRecord(code);
 
     var worker;
 
@@ -1247,6 +1495,7 @@ function workerMain() {
     } catch (error) {
       addLine('error', 'Could not start the execution worker: ' +
         ((error && error.message) || String(error)), true);
+      commitRun();
       return;
     }
 
@@ -1301,6 +1550,7 @@ function workerMain() {
         running = false;
         activeSettled = true;
         updateRunControls();
+        commitRun();
       }
     };
 
@@ -1309,6 +1559,7 @@ function workerMain() {
       if (event && event.preventDefault) event.preventDefault();
       var message = event && event.message ? String(event.message) : 'unknown error';
       addLine('error', 'Execution worker failed: ' + message, true);
+      commitRun();
       haltWorker();
     };
 
@@ -1321,6 +1572,7 @@ function workerMain() {
       if (timedOut) {
         addLine('error', 'Execution timed out after 3 s. The snippet was stopped.', true);
       }
+      commitRun();
     }, RUN_TIMEOUT);
   }
 
@@ -1329,6 +1581,7 @@ function workerMain() {
     var wasRunning = running;
     haltWorker();
     if (wasRunning) addLine('info', 'Execution stopped.', true);
+    commitRun();
   }
 
   /* ---------------- editor helpers ---------------- */
@@ -1476,6 +1729,14 @@ function workerMain() {
   });
 
   window.addEventListener('keydown', function (event) {
+    if (!historyModal.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeHistory();
+      }
+      return;
+    }
+
     if (!modalEl.hidden) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -1494,12 +1755,18 @@ function workerMain() {
   stopButton.addEventListener('click', stopRun);
   clearButton.addEventListener('click', openClearDialog);
   shareButton.addEventListener('click', shareLink);
+  historyButton.addEventListener('click', openHistory);
+  historyClose.addEventListener('click', closeHistory);
 
   document.getElementById('cancel').addEventListener('click', closeClearDialog);
   document.getElementById('confirm').addEventListener('click', clearEverything);
 
   modalEl.addEventListener('mousedown', function (event) {
     if (event.target === modalEl) closeClearDialog();
+  });
+
+  historyModal.addEventListener('mousedown', function (event) {
+    if (event.target === historyModal) closeHistory();
   });
 
   /* ---------------- splitter ---------------- */
@@ -1549,6 +1816,7 @@ function workerMain() {
       editorEl.style.flex = '0 0 ' + savedSplit + 'px';
     }
 
+    updateHistoryButton();
     paint();
   }
 
