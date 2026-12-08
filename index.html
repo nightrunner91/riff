@@ -23,6 +23,8 @@
 <meta name="twitter:image" content="https://riff-nine-beta.vercel.app/assets/og.png">
 <meta name="twitter:image:alt" content="Riff: a single-file JavaScript playground with an editor and console.">
 <meta name="theme-color" content="#101318">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d1117'/%3E%3Ctext x='32' y='47' font-family='monospace' font-size='40' fill='%2358a6ff' text-anchor='middle'%3Er%3C/text%3E%3C/svg%3E">
 <style>
   :root {
@@ -3081,6 +3083,20 @@ function workerMain() {
   }
 
   init();
+
+  /* ---------------- offline shell ---------------- */
+
+  /* The service worker caches the shell after the first visit, so the page
+     opens without a network and the browser can offer to install it. It is an
+     enhancement: when registration is unavailable (file://, older browser),
+     everything else still works. */
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('sw.js').catch(function () {
+        /* no offline shell; the app keeps working online */
+      });
+    });
+  }
 })();
 </script>
 </body>

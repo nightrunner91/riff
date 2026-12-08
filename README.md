@@ -63,7 +63,8 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Named snippets** — save the buffer under a name, then open, rename or delete it later. Snippets live in `localStorage` separately from the current buffer, so opening one does not overwrite the saved buffer until you edit or run it.
 - **Export** — `Export` downloads the buffer as `snippet-YYYYMMDD-HHMMSS.js` through a Blob URL, or copies the console as plain text. Both actions stay in the tab: nothing is uploaded and no extra permission is requested.
 - **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
-- **Static and dependency-free** — the app is a single HTML page with no build step, backend or account.
+- **Installable and offline** — a web app manifest and a service worker cache the shell on the first visit, so the page reopens with the network disabled and the browser can install it as a standalone app.
+- **Static and dependency-free** — the app itself is one HTML page; the manifest, service worker and icons are static files served next to it. No build step, backend or account.
 
 ## Tech Stack
 
@@ -73,6 +74,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 | Code execution | Sandboxed Web Worker created from a Blob URL |
 | Communication | `postMessage` |
 | Persistence | Browser `localStorage` |
+| Offline shell | Web app manifest + service worker (`sw.js`) |
 | Testing | Playwright smoke tests in GitHub Actions |
 | Hosting | Vercel (static, no build) |
 | License | MIT |
@@ -82,8 +84,14 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 ```text
 riff/
 ├── index.html                  # Complete application
+├── manifest.webmanifest        # Install metadata: name, icons, standalone display
+├── sw.js                       # Service worker caching the shell for offline use
 ├── assets/
 │   ├── icon.svg                # Riff icon
+│   ├── icon-192.png            # Install icon, 192 px
+│   ├── icon-512.png            # Install icon, 512 px
+│   ├── icon-maskable-512.png   # Maskable install icon
+│   ├── apple-touch-icon.png    # iOS home-screen icon
 │   ├── preview.png             # README preview
 │   └── og.png                  # Social preview card (Open Graph)
 ├── .github/workflows/
@@ -93,6 +101,7 @@ riff/
 │   ├── server.js               # Dependency-free static server for the tests
 │   ├── export.spec.js          # Blob download and console-output copy
 │   ├── history.spec.js         # Run history restore and 20-run cap
+│   ├── pwa.spec.js             # Manifest, installability and offline reload
 │   ├── snippets.spec.js        # Named snippet save, reload, rename and delete
 │   └── smoke.spec.js           # Console order and error-line mapping
 ├── package.json                # Test-only dev dependencies
@@ -162,6 +171,8 @@ Press `Copy link` to put the current snippet in the address bar as a compressed 
 
 Open `Export` to take the work out of the browser. `Download .js` saves the current buffer as `snippet-YYYYMMDD-HHMMSS.js`; `Copy output` puts the console text on the clipboard. The copy uses the flat text form of each kept line, with the same truncation notice the console shows when it dropped lines. Neither action contacts a server; the file is a Blob URL and the clipboard call stays local.
 
+After the first online visit the service worker caches the app shell. Reloading with the network disabled still opens the editor and runs snippets, and Chromium-based browsers offer to install Riff as a standalone window. Offline mode covers the app itself: the first visit must be online, and a snippet that calls `fetch` still needs a network. Opening `index.html` from `file://` skips the service worker, so the page works but cannot be installed.
+
 Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
 
 ### Keyboard Shortcuts
@@ -199,6 +210,7 @@ The saved buffer, history and snippets belong to the browser profile and are not
 7. The page terminates the worker after 3 seconds or when `Stop` is pressed; starting a new run also terminates the previous worker.
 8. `Copy link` compresses the buffer with `CompressionStream('deflate-raw')`, encodes it as base64url and puts it in `location.hash`; opening the link decodes it in the page without contacting a server.
 9. `Export` writes the buffer through `Blob` + `URL.createObjectURL`, and copies the console text through the clipboard API (with a hidden-textarea fallback). Both paths are local.
+10. A service worker caches `index.html`, the manifest and the icons on the first visit. Navigation is network-first with a cache fallback; every other request, including a snippet's `fetch`, goes to the network untouched.
 
 The worker cannot access the parent page, its DOM, `localStorage`, the clipboard or the user's filesystem. DOM APIs such as `document` and `window` do not exist inside the worker. The app itself is static; code is executed in the visitor's browser, not on a server.
 
@@ -207,6 +219,8 @@ The worker cannot access the parent page, its DOM, `localStorage`, the clipboard
 The live site is hosted on Vercel and linked to this GitHub repository. A push to `main` publishes to production; any other branch or pull request gets a preview deployment with its own URL.
 
 The project uses the **Other** framework preset with no build command and the repository root as the output directory. [`.vercelignore`](.vercelignore) keeps documentation, launcher files, workflows and test tooling out of the deployment, so `/README.md` and `/ROADMAP.md` return `404` on the live site.
+
+`index.html`, `manifest.webmanifest`, `sw.js` and the icons in `assets/` are the whole site. The service worker is registered at the site root, and Vercel serves the files with the right content types and HTTPS, which the browser requires for service workers and installation. No extra Vercel setting is needed.
 
 To deploy your own fork:
 
@@ -243,6 +257,7 @@ Before committing, manually check:
 9. Log a 200-key object and confirm that it stays folded, expands on click, and that `console.table` renders a grid.
 10. Save a snippet, reload, open it, and confirm that the previous buffer comes back after another reload until you edit or run the snippet.
 11. Open `Export`, download the `.js` file and confirm that it matches the buffer; copy the output and confirm the text and truncation notice.
+12. Load the page online, switch DevTools to offline and reload: the editor opens and a snippet runs. Confirm the browser offers to install Riff.
 
 ## Roadmap
 

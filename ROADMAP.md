@@ -107,7 +107,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Download the buffer as `.js`; copy the console output as text.
   - Acceptance: no server round-trip, no extra permissions.
 
-- [ ] **Installable and offline.**
+- [x] **Installable and offline.**
   - Add a web app manifest and a service worker that caches the shell.
   - Acceptance: after the first visit, the app loads with the network disabled and can be installed.
 
