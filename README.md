@@ -54,7 +54,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Stop button** — while a snippet is running, `Stop` terminates it immediately and the page stays responsive.
 - **Browser JavaScript semantics** — microtasks, timers, `queueMicrotask`, top-level `await` and `fetch` (including relative URLs) run in a worker.
 - **No DOM access** — `document`, `window` and browser UI APIs are unavailable inside the worker.
-- **Readable output** — multiple arguments, objects, arrays, `Map`, `Set`, dates, functions and errors are formatted as text.
+- **Readable output** — multiple arguments, objects, arrays, `Map`, `Set`, dates, functions and errors are formatted as text; `Promise` lines update to `{<fulfilled>}` or `{<rejected>}`, and `WeakMap`/`WeakSet` are labelled instead of printing `{}`.
 - **Bounded output** — the console keeps the first 1000 lines and reports how many were dropped, so a runaway loop cannot flood the page.
 - **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
@@ -169,7 +169,7 @@ The saved buffer belongs to the browser profile and is not shared between users 
 ## How It Works
 
 1. `run()` clears the console and creates a fresh Web Worker from a Blob URL.
-2. The worker patches `console.*` and sends formatted records to the page with `postMessage` in batches.
+2. The worker patches `console.*` and sends formatted records to the page with `postMessage` in batches. A logged `Promise` is sent as a placeholder and patched once it settles, so the line ends up showing `{<fulfilled>: …}` or `{<rejected>: …}`.
 3. The page appends log lines once per animation frame and stops at 1000 lines, showing how many lines were dropped.
 4. User code runs inside an async wrapper, which enables top-level `await`.
 5. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.

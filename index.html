@@ -505,6 +505,43 @@ function workerMain() {
     return inspect(value, 0, []);
   }
 
+  /* A Promise does not expose its state. Attach handlers so the line can be
+     patched once it settles: the page starts with "<pending>" and replaces
+     the token when the worker reports the outcome. Handlers are attached in
+     a later task, so a rejection that nobody catches still reaches
+     `unhandledrejection` and is reported as usual. */
+  var promiseSeq = 0;
+
+  function setPromiseText(id, text) {
+    postNow({ riff: 1, kind: 'patch', id: id, text: text });
+  }
+
+  function promisePreview(promise, depth) {
+    var id = ++promiseSeq;
+
+    /* Attach after the unhandled-rejection checkpoint: a rejected promise
+       that nobody catches must still reach `unhandledrejection` before this
+       diagnostic handler marks it as handled. */
+    nativeSetTimeout.call(self, function () {
+      try {
+        Promise.prototype.then.call(promise, function (value) {
+          setPromiseText(id, 'Promise {<fulfilled>: ' + inspect(value, depth + 1, []) + '}');
+        }, function (reason) {
+          setPromiseText(id, 'Promise {<rejected>: ' + brief(reason) + '}');
+        });
+      } catch (e) { /* not a real promise */ }
+    }, 100);
+
+    return '\u0000riff:P' + id + '\u0000';
+  }
+
+  function brief(value) {
+    if (value && typeof value === 'object' && value.stack && value.message) {
+      return String(value.name || 'Error') + ': ' + String(value.message || '');
+    }
+    return inspect(value, 1, []);
+  }
+
   function inspect(value, depth, seen) {
     var type = typeof value;
 
@@ -517,6 +554,17 @@ function workerMain() {
     if (type === 'symbol') return String(value);
     if (type === 'function') return 'ƒ ' + (value.name || 'anonymous') + '()';
     if (value instanceof Error) return errorText(value);
+
+    var brand = '';
+    try { brand = Object.prototype.toString.call(value); } catch (e) { brand = ''; }
+
+    /* Internal-slot objects have no own keys, so a plain key walk would show
+       an empty `{}`. Name what the runtime actually knows about them. */
+    if (brand === '[object Promise]') return promisePreview(value, depth);
+    if (brand === '[object WeakMap]') return 'WeakMap {<items unknown>}';
+    if (brand === '[object WeakSet]') return 'WeakSet {<items unknown>}';
+    if (brand === '[object WeakRef]') return 'WeakRef {<value unknown>}';
+    if (brand === '[object FinalizationRegistry]') return 'FinalizationRegistry {<items unknown>}';
 
     if (seen.indexOf(value) !== -1) return '[Circular]';
     if (depth > 3) return Array.isArray(value) ? '[Array]' : '[Object]';
@@ -557,8 +605,24 @@ function workerMain() {
       }
 
       if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView && ArrayBuffer.isView(value)) {
+        if (brand === '[object DataView]') {
+          var bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+          return 'DataView(' + value.byteLength + ') [ ' + Array.prototype.join.call(bytes, ', ') + ' ]';
+        }
         var ctorName = (value.constructor && value.constructor.name) || 'TypedArray';
         return ctorName + '(' + value.length + ') [ ' + Array.prototype.join.call(value, ', ') + ' ]';
+      }
+
+      if (brand === '[object URL]') {
+        return 'URL { href: ' + JSON.stringify(String(value.href)) + ' }';
+      }
+
+      if (brand === '[object URLSearchParams]') {
+        return 'URLSearchParams { ' + JSON.stringify(String(value)) + ' }';
+      }
+
+      if (brand === '[object Blob]') {
+        return 'Blob { size: ' + value.size + ', type: ' + JSON.stringify(String(value.type)) + ' }';
       }
 
       if (value.nodeType === 1) {
@@ -770,7 +834,7 @@ function workerMain() {
     "};",
     "",
     "setTimeout(() => console.log('timer'), 0);",
-    "syncStock();",
+    "console.log(syncStock());",
     "Promise.resolve().then(() => console.log('micro'));",
     "console.log('main');"
   ].join('\n');
@@ -906,6 +970,33 @@ function workerMain() {
   var localDropped = 0;
   var truncationLine = null;
 
+  /* Promise lines render as a token until the worker learns the state. The
+     page keeps the latest text per promise and rewrites any line that
+     already contains that token. */
+  var promiseTexts = Object.create(null);
+  var tokenizedLines = [];
+
+  function promiseToken(id) {
+    return '\u0000riff:P' + id + '\u0000';
+  }
+
+  function resolveTokens(text) {
+    if (text.indexOf('\u0000riff:P') === -1) return text;
+    return text.replace(/\u0000riff:P(\d+)\u0000/g, function (match, id) {
+      return promiseTexts[id] || 'Promise {<pending>}';
+    });
+  }
+
+  function updatePromiseText(id, text) {
+    promiseTexts[id] = text;
+    var token = promiseToken(id);
+    for (var i = 0; i < tokenizedLines.length; i++) {
+      if (tokenizedLines[i].source.indexOf(token) !== -1) {
+        tokenizedLines[i].node.textContent = resolveTokens(tokenizedLines[i].source);
+      }
+    }
+  }
+
   function scheduleRender() {
     if (renderFrame !== null) return;
     renderFrame = requestAnimationFrame(renderPending);
@@ -934,7 +1025,10 @@ function workerMain() {
 
         var line = document.createElement('div');
         line.className = 'line ' + (batch[i][0] || 'log');
-        line.textContent = batch[i][1];
+        line.textContent = resolveTokens(batch[i][1]);
+        if (batch[i][1].indexOf('\u0000riff:P') !== -1) {
+          tokenizedLines.push({ node: line, source: batch[i][1] });
+        }
         fragment.appendChild(line);
         if (!batch[i][2]) renderedLines += 1;
       }
@@ -967,6 +1061,8 @@ function workerMain() {
     droppedLines = 0;
     localDropped = 0;
     truncationLine = null;
+    promiseTexts = Object.create(null);
+    tokenizedLines = [];
     outEl.textContent = '';
   }
 
@@ -1187,6 +1283,11 @@ function workerMain() {
 
       if (data.kind === 'log') {
         addLine(data.level, data.text);
+        return;
+      }
+
+      if (data.kind === 'patch') {
+        updatePromiseText(String(data.id), String(data.text));
         return;
       }
 

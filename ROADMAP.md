@@ -71,7 +71,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Add `description`, `og:title`, `og:description`, `og:image`, `twitter:card`.
   - Acceptance: pasting the live URL into a chat renders a meaningful preview card.
 
-- [ ] **Improve value inspection.**
+- [x] **Improve value inspection.**
   - Render `Promise` as `Promise {<pending>}` / `{<fulfilled>: ...}` / `{<rejected>: ...}`.
   - Handle `WeakMap`, `WeakSet` and other common cases that currently print `{}`.
   - Acceptance: the async sample no longer shows misleading empty objects.
