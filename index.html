@@ -276,6 +276,12 @@
     color: #d2d2da;
   }
 
+  .line.has-tree {
+    white-space: normal;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
   .line.info { color: var(--dim); }
 
   .line.warn {
@@ -296,6 +302,157 @@
     padding: 1px 12px;
     color: #4a4a52;
   }
+
+  /* ---------- object inspector ---------- */
+
+  .vals { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+
+  .node { min-width: 0; }
+
+  .node-head {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .toggle {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 18px;
+    padding: 0;
+    font: inherit;
+    font-size: 10px;
+    line-height: 18px;
+    text-align: center;
+    color: var(--dim);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+  }
+
+  .toggle:hover { color: var(--fg); }
+
+  .toggle:focus-visible,
+  .mini:focus-visible,
+  .copy:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  .node-kids {
+    margin-left: 7px;
+    padding-left: 9px;
+    border-left: 1px solid rgba(255, 255, 255, .11);
+  }
+
+  .node-kids[hidden] { display: none; }
+
+  .entry {
+    padding: 1px 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .entry .k { color: var(--dim); }
+  .entry .idx { color: var(--faint); }
+
+  .more { color: var(--faint); font-style: italic; }
+
+  .v-sum {
+    color: var(--dim);
+    cursor: pointer;
+  }
+
+  .v-sum:hover { color: var(--fg); }
+
+  .mini {
+    flex: 0 0 auto;
+    padding: 1px 5px;
+    font: inherit;
+    font-size: 10px;
+    line-height: 13px;
+    color: var(--faint);
+    background: transparent;
+    border: 1px solid #4a4a53;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+
+  .mini:hover { color: var(--fg); border-color: #6b6b76; }
+
+  .copy {
+    flex: 0 0 auto;
+    padding: 0 3px;
+    font: inherit;
+    font-size: 10px;
+    line-height: 14px;
+    color: var(--faint);
+    background: transparent;
+    border: 0;
+    border-radius: 3px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity .1s, color .1s;
+  }
+
+  .node-head:hover > .copy,
+  .node-head:focus-within > .copy,
+  .v:hover > .copy,
+  .v:focus-within > .copy,
+  .copy:focus-visible { opacity: 1; }
+
+  .copy:hover { color: var(--fg); background: var(--panel-hi); }
+
+  .v { overflow-wrap: anywhere; }
+  .v-string { color: #a5d6ff; }
+  .v-number, .v-bigint { color: #79c0ff; }
+  .v-boolean { color: #ffa657; }
+  .v-null, .v-undefined, .v-empty { color: var(--faint); }
+  .v-function, .v-symbol { color: #d2a8ff; }
+  .v-error { color: var(--err); white-space: pre-wrap; }
+  .v-special, .v-circular, .v-deep { color: var(--faint); }
+  .v-promise { color: #79c0ff; }
+
+  .table-wrap {
+    margin: 3px 0 4px;
+    max-width: 100%;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+
+  .vtable {
+    border-collapse: collapse;
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 17px;
+    white-space: nowrap;
+  }
+
+  .vtable th,
+  .vtable td {
+    max-width: 34ch;
+    padding: 3px 8px;
+    overflow: hidden;
+    text-align: left;
+    text-overflow: ellipsis;
+    border-bottom: 1px solid rgba(255, 255, 255, .07);
+  }
+
+  .vtable th {
+    position: sticky;
+    top: 0;
+    color: var(--dim);
+    font-weight: 600;
+    background: #1b1f26;
+  }
+
+  .vtable tr:last-child td { border-bottom: 0; }
+  .vtable td { color: #d2d2da; }
+  .vtable td.idx,
+  .vtable th.idx { color: var(--faint); }
+  .vtable tbody tr:hover { background: rgba(255, 255, 255, .035); }
 
   /* ---------- confirm dialog ---------- */
 
@@ -514,12 +671,12 @@ function workerMain() {
     postNow({ riff: 1, kind: 'log', level: level, text: String(text) });
   };
 
-  function log(level, text) {
+  function log(level, text, tree) {
     totalLogs += 1;
 
     if (forwardedLogs < OUTPUT_LIMIT) {
       forwardedLogs += 1;
-      pendingLogs.push([level, String(text)]);
+      pendingLogs.push([level, String(text), tree || null]);
       if (pendingLogs.length >= BATCH_SIZE || forwardedLogs === OUTPUT_LIMIT) flushLogs();
       return;
     }
@@ -598,7 +755,7 @@ function workerMain() {
     postNow({ riff: 1, kind: 'patch', id: id, text: text });
   }
 
-  function promisePreview(promise, depth) {
+  function watchPromise(promise, depth) {
     var id = ++promiseSeq;
 
     /* Attach after the unhandled-rejection checkpoint: a rejected promise
@@ -614,7 +771,11 @@ function workerMain() {
       } catch (e) { /* not a real promise */ }
     }, 100);
 
-    return '\u0000riff:P' + id + '\u0000';
+    return id;
+  }
+
+  function promisePreview(promise, depth) {
+    return '\u0000riff:P' + watchPromise(promise, depth) + '\u0000';
   }
 
   function brief(value) {
@@ -737,6 +898,228 @@ function workerMain() {
     }
   }
 
+  /* -------------------------------------------------------------------
+     Structured values for the page's inspector. `inspect` above still
+     produces the flat text used by history and copy, while `describe`
+     produces a small plain-object tree the page can expand one level at
+     a time. The tree is capped so a deeply nested or huge value cannot
+     flood postMessage or the DOM.
+     ------------------------------------------------------------------- */
+
+  var TREE_DEPTH = 6;
+  var TREE_KEYS = 500;
+  var TREE_NODES = 4000;
+
+  function prim(kind, text, copy) {
+    return {
+      t: 'p',
+      k: kind,
+      s: String(text),
+      c: copy === undefined ? String(text) : String(copy)
+    };
+  }
+
+  function describe(value, depth, seen, state) {
+    state.nodes += 1;
+    if (state.nodes > TREE_NODES) return prim('deep', '[value truncated]');
+
+    var type = typeof value;
+    if (value === null) return prim('null', 'null');
+    if (type === 'undefined') return prim('undefined', 'undefined');
+    if (type === 'string') return prim('string', JSON.stringify(value), value);
+    if (type === 'number') return prim('number', Object.is(value, -0) ? '-0' : String(value));
+    if (type === 'bigint') return prim('bigint', String(value) + 'n');
+    if (type === 'boolean') return prim('boolean', String(value));
+    if (type === 'symbol') return prim('symbol', String(value));
+    if (type === 'function') return prim('function', 'ƒ ' + (value.name || 'anonymous') + '()');
+    if (value instanceof Error) return prim('error', errorText(value));
+
+    var brand = '';
+    try { brand = Object.prototype.toString.call(value); } catch (e) { brand = ''; }
+
+    if (brand === '[object Promise]') {
+      return { t: 'promise', id: watchPromise(value, depth), s: 'Promise {<pending>}', c: 'Promise' };
+    }
+    if (brand === '[object WeakMap]') return prim('special', 'WeakMap {<items unknown>}');
+    if (brand === '[object WeakSet]') return prim('special', 'WeakSet {<items unknown>}');
+    if (brand === '[object WeakRef]') return prim('special', 'WeakRef {<value unknown>}');
+    if (brand === '[object FinalizationRegistry]') return prim('special', 'FinalizationRegistry {<items unknown>}');
+
+    if (seen.indexOf(value) !== -1) return prim('circular', '[Circular]');
+    if (depth > TREE_DEPTH) return prim('deep', Array.isArray(value) ? '[Array]' : '[Object]');
+
+    var next = seen.concat([value]);
+
+    try {
+      if (Array.isArray(value)) {
+        var items = [];
+        var limit = Math.min(value.length, TREE_KEYS);
+        for (var i = 0; i < limit; i++) {
+          items.push([
+            String(i),
+            i in value ? describe(value[i], depth + 1, next, state) : prim('empty', '<empty>')
+          ]);
+        }
+        return {
+          t: 'arr',
+          n: value.length,
+          e: items,
+          more: value.length > limit ? value.length - limit : 0,
+          s: 'Array(' + value.length + ')'
+        };
+      }
+
+      if (value instanceof Date || value instanceof RegExp ||
+          brand === '[object URL]' || brand === '[object URLSearchParams]' ||
+          brand === '[object Blob]') {
+        return prim('special', inspect(value, depth, seen));
+      }
+
+      if (typeof ArrayBuffer !== 'undefined' && ArrayBuffer.isView && ArrayBuffer.isView(value)) {
+        return prim('special', inspect(value, depth, seen));
+      }
+
+      if (value instanceof Map) {
+        var pairs = [];
+        value.forEach(function (v, k) {
+          if (pairs.length < TREE_KEYS) {
+            pairs.push([describe(k, depth + 1, next, state), describe(v, depth + 1, next, state)]);
+          }
+        });
+        return {
+          t: 'map',
+          n: value.size,
+          e: pairs,
+          more: value.size > pairs.length ? value.size - pairs.length : 0,
+          s: 'Map(' + value.size + ')'
+        };
+      }
+
+      if (value instanceof Set) {
+        var members = [];
+        value.forEach(function (v) {
+          if (members.length < TREE_KEYS) members.push(describe(v, depth + 1, next, state));
+        });
+        return {
+          t: 'set',
+          n: value.size,
+          e: members,
+          more: value.size > members.length ? value.size - members.length : 0,
+          s: 'Set(' + value.size + ')'
+        };
+      }
+
+      if (value.nodeType === 1) return prim('special', '<' + String(value.nodeName).toLowerCase() + '>');
+
+      var tag = '';
+      try {
+        var proto = Object.getPrototypeOf(value);
+        var ctor = proto && proto.constructor;
+        if (ctor && ctor.name && ctor.name !== 'Object') tag = ctor.name;
+      } catch (e) { /* ignore */ }
+
+      var keys = Object.keys(value);
+      var shown = [];
+      var keyLimit = Math.min(keys.length, TREE_KEYS);
+      for (var j = 0; j < keyLimit; j++) {
+        var key = keys[j];
+        var child;
+        try {
+          child = describe(value[key], depth + 1, next, state);
+        } catch (e) {
+          child = prim('error', '[getter threw]');
+        }
+        shown.push([key, child]);
+      }
+
+      return {
+        t: 'obj',
+        c: tag || 'Object',
+        n: keys.length,
+        e: shown,
+        more: keys.length > keyLimit ? keys.length - keyLimit : 0,
+        s: (tag || 'Object') + ' {…}'
+      };
+    } catch (e) {
+      return prim('special', '[unprintable]');
+    }
+  }
+
+  function describeArgs(args) {
+    var nodes = [];
+    var state = { nodes: 0 };
+    var structured = false;
+
+    for (var i = 0; i < args.length; i++) {
+      var value = args[i];
+      if (typeof value === 'string') {
+        nodes.push(prim('string', value, value));
+      } else {
+        nodes.push(describe(value, 0, [], state));
+        if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
+          structured = true;
+        }
+      }
+    }
+
+    return structured ? nodes : null;
+  }
+
+  function cellText(value) {
+    if (typeof value === 'string') return value;
+    try { return inspect(value, 1, []); } catch (e) { return '[unprintable]'; }
+  }
+
+  /* `console.table` accepts an array of records, an object of records or a
+     flat array. The page renders the same grid DevTools shows. */
+  function tableNode(value) {
+    var columns = [];
+    var source = [];
+
+    function noteKeys(item) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+      var keys = Object.keys(item);
+      for (var i = 0; i < keys.length && columns.length < 20; i++) {
+        if (columns.indexOf(keys[i]) === -1) columns.push(keys[i]);
+      }
+    }
+
+    if (Array.isArray(value)) {
+      var limit = Math.min(value.length, 200);
+      for (var i = 0; i < limit; i++) {
+        noteKeys(value[i]);
+        source.push([String(i), value[i]]);
+      }
+    } else if (value && typeof value === 'object') {
+      var keys = Object.keys(value).slice(0, 200);
+      for (var j = 0; j < keys.length; j++) {
+        noteKeys(value[keys[j]]);
+        source.push([keys[j], value[keys[j]]]);
+      }
+    } else {
+      return null;
+    }
+
+    var header = ['(index)'].concat(columns.length ? columns : ['Value']);
+    var body = [];
+    for (var k = 0; k < source.length; k++) {
+      var record = source[k][1];
+      var cells = [source[k][0]];
+      for (var m = 0; m < (columns.length || 1); m++) {
+        if (!columns.length) {
+          cells.push(cellText(record));
+        } else if (record && typeof record === 'object' && columns[m] in record) {
+          cells.push(cellText(record[columns[m]]));
+        } else {
+          cells.push('');
+        }
+      }
+      body.push(cells);
+    }
+
+    return { t: 'table', cols: header, rows: body, n: body.length, s: 'Table(' + body.length + ')' };
+  }
+
   function formatArgs(args) {
     var parts = [];
     for (var i = 0; i < args.length; i++) {
@@ -757,11 +1140,16 @@ function workerMain() {
 
   Object.keys(levels).forEach(function (method) {
     console[method] = function () {
-      log(levels[method], formatArgs(arguments));
+      log(levels[method], formatArgs(arguments), describeArgs(arguments));
     };
   });
 
   console.clear = clear;
+
+  console.table = function (data) {
+    var node = tableNode(data);
+    log('log', formatArgs(arguments), node ? [node] : describeArgs(arguments));
+  };
 
   self.addEventListener('error', function (event) {
     if (event && event.preventDefault) event.preventDefault();
@@ -1069,6 +1457,7 @@ function workerMain() {
      already contains that token. */
   var promiseTexts = Object.create(null);
   var tokenizedLines = [];
+  var promiseNodes = [];
 
   function promiseToken(id) {
     return '\u0000riff:P' + id + '\u0000';
@@ -1089,6 +1478,9 @@ function workerMain() {
         tokenizedLines[i].node.textContent = resolveTokens(tokenizedLines[i].source);
       }
     }
+    for (var j = 0; j < promiseNodes.length; j++) {
+      if (promiseNodes[j].id === id) promiseNodes[j].node.textContent = text;
+    }
   }
 
   function scheduleRender() {
@@ -1096,8 +1488,8 @@ function workerMain() {
     renderFrame = requestAnimationFrame(renderPending);
   }
 
-  function addLine(level, text, system) {
-    pendingLines.push([level, text, system === true]);
+  function addLine(level, text, system, tree) {
+    pendingLines.push([level, text, system === true, tree || null]);
     recordLine(level, text);
     scheduleRender();
   }
@@ -1120,10 +1512,17 @@ function workerMain() {
 
         var line = document.createElement('div');
         line.className = 'line ' + (batch[i][0] || 'log');
-        line.textContent = resolveTokens(batch[i][1]);
-        if (batch[i][1].indexOf('\u0000riff:P') !== -1) {
-          tokenizedLines.push({ node: line, source: batch[i][1] });
+
+        if (batch[i][3]) {
+          line.classList.add('has-tree');
+          renderValues(line, batch[i][3]);
+        } else {
+          line.textContent = resolveTokens(batch[i][1]);
+          if (batch[i][1].indexOf('\u0000riff:P') !== -1) {
+            tokenizedLines.push({ node: line, source: batch[i][1] });
+          }
         }
+
         fragment.appendChild(line);
         if (!batch[i][2]) renderedLines += 1;
       }
@@ -1146,8 +1545,336 @@ function workerMain() {
     if (renderedLines || shownDropped) consoleEl.scrollTop = consoleEl.scrollHeight;
   }
 
-  function clearConsole() {
-    pendingLines = [];
+  /* ---------------- object inspector ---------------- */
+
+  /* The worker sends a small tree per structured value: primitives carry
+     their display text, containers carry their children. Children are
+     rendered only when a node is opened, so a 200-key object costs one row
+     until the user asks for the rest. */
+
+  var MAX_TABLE_CELLS = 200;
+
+  function copyButton(text) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'copy';
+    button.textContent = '⧉';
+    button.title = 'Copy value';
+    button.setAttribute('aria-label', 'Copy value');
+    button.addEventListener('click', function (event) {
+      event.stopPropagation();
+      copyText(text).then(function () {
+        button.textContent = '✓';
+        setTimeout(function () { button.textContent = '⧉'; }, 1000);
+      }, function () {
+        button.textContent = '!';
+        setTimeout(function () { button.textContent = '⧉'; }, 1000);
+      });
+    });
+    return button;
+  }
+
+  function renderValues(container, nodes) {
+    var vals = document.createElement('div');
+    vals.className = 'vals';
+    for (var i = 0; i < nodes.length; i++) {
+      vals.appendChild(renderValue(nodes[i], 0));
+    }
+    container.appendChild(vals);
+  }
+
+  function renderValue(node, depth) {
+    if (!node) return document.createTextNode('');
+
+    if (node.t === 'p') {
+      var span = document.createElement('span');
+      span.className = 'v v-' + (node.k || 'special');
+      span.textContent = node.s;
+      span.appendChild(copyButton(node.c === undefined ? node.s : node.c));
+      return span;
+    }
+
+    if (node.t === 'promise') {
+      var promise = document.createElement('span');
+      promise.className = 'v v-promise';
+      promise.textContent = promiseTexts[String(node.id)] || node.s;
+      promise.appendChild(copyButton(node.c || node.s));
+      promiseNodes.push({ id: String(node.id), node: promise });
+      return promise;
+    }
+
+    if (node.t === 'table') {
+      return buildTable(node.cols, node.rows, node.n);
+    }
+
+    return renderBranch(node, depth);
+  }
+
+  function summaryText(node) {
+    if (node.t === 'arr') return 'Array(' + node.n + ')';
+    if (node.t === 'map') return 'Map(' + node.n + ')';
+    if (node.t === 'set') return 'Set(' + node.n + ')';
+    return node.s || (node.c || 'Object') + ' {…}';
+  }
+
+  function labelFor(key) {
+    return /^[A-Za-z_$][\w$]*$/.test(key) ? key : JSON.stringify(key);
+  }
+
+  function buildChildren(node, kids, depth) {
+    var fragment = document.createDocumentFragment();
+
+    if (node.t === 'obj') {
+      node.e.forEach(function (entry) {
+        var row = document.createElement('div');
+        row.className = 'entry';
+        var key = document.createElement('span');
+        key.className = 'k';
+        key.textContent = labelFor(entry[0]) + ': ';
+        row.appendChild(key);
+        row.appendChild(renderValue(entry[1], depth + 1));
+        fragment.appendChild(row);
+      });
+    } else if (node.t === 'arr') {
+      node.e.forEach(function (entry) {
+        var row = document.createElement('div');
+        row.className = 'entry';
+        var index = document.createElement('span');
+        index.className = 'idx';
+        index.textContent = entry[0] + ': ';
+        row.appendChild(index);
+        row.appendChild(renderValue(entry[1], depth + 1));
+        fragment.appendChild(row);
+      });
+    } else if (node.t === 'map') {
+      node.e.forEach(function (entry) {
+        var row = document.createElement('div');
+        row.className = 'entry';
+        row.appendChild(renderValue(entry[0], depth + 1));
+        row.appendChild(document.createTextNode(' => '));
+        row.appendChild(renderValue(entry[1], depth + 1));
+        fragment.appendChild(row);
+      });
+    } else if (node.t === 'set') {
+      node.e.forEach(function (child, index) {
+        var row = document.createElement('div');
+        row.className = 'entry';
+        var position = document.createElement('span');
+        position.className = 'idx';
+        position.textContent = index + ': ';
+        row.appendChild(position);
+        row.appendChild(renderValue(child, depth + 1));
+        fragment.appendChild(row);
+      });
+    }
+
+    if (node.more) {
+      var more = document.createElement('div');
+      more.className = 'more';
+      more.textContent = '… ' + node.more + ' more';
+      fragment.appendChild(more);
+    }
+
+    kids.appendChild(fragment);
+  }
+
+  function renderBranch(node, depth) {
+    var wrap = document.createElement('div');
+    wrap.className = 'node';
+
+    var head = document.createElement('div');
+    head.className = 'node-head';
+
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'toggle';
+    toggle.textContent = '▸';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Expand value');
+
+    var summary = document.createElement('span');
+    summary.className = 'v-sum';
+    summary.textContent = summaryText(node);
+
+    head.appendChild(toggle);
+    head.appendChild(summary);
+
+    var kids = document.createElement('div');
+    kids.className = 'node-kids';
+    kids.hidden = true;
+
+    var built = false;
+    var opened = false;
+
+    function open() {
+      if (!built) {
+        buildChildren(node, kids, depth);
+        built = true;
+      }
+      kids.hidden = false;
+      opened = true;
+      toggle.textContent = '▾';
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.setAttribute('aria-label', 'Collapse value');
+      summary.title = 'Collapse value';
+    }
+
+    function close() {
+      kids.hidden = true;
+      opened = false;
+      toggle.textContent = '▸';
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.setAttribute('aria-label', 'Expand value');
+      summary.title = 'Expand value';
+    }
+
+    function flip() {
+      if (showingTable) {
+        showingTable = false;
+        if (tableWrap) tableWrap.hidden = true;
+        if (tableButton) tableButton.textContent = 'Table';
+      }
+      if (opened) close(); else open();
+    }
+
+    toggle.addEventListener('click', flip);
+    summary.addEventListener('click', flip);
+    summary.title = 'Expand value';
+
+    /* Small values open by themselves; anything large stays folded so the
+       console does not dump a wall of text. */
+    var autoOpen = node.e.length > 0 && node.n <= 8 && depth === 0;
+    if (autoOpen) open();
+
+    /* An array of records gets a DevTools-style grid. */
+    var tableButton = null;
+    var tableWrap = null;
+    var showingTable = false;
+
+    if (node.t === 'arr' && arrayColumns(node).length) {
+      tableButton = document.createElement('button');
+      tableButton.type = 'button';
+      tableButton.className = 'mini';
+      tableButton.textContent = 'Table';
+      tableButton.title = 'Show these records as a table';
+      tableButton.addEventListener('click', function (event) {
+        event.stopPropagation();
+        if (!tableWrap) {
+          var table = arrayTable(node);
+          tableWrap = buildTable(table.cols, table.rows, node.e.length);
+        }
+        showingTable = !showingTable;
+        kids.hidden = showingTable || !opened;
+        tableWrap.hidden = !showingTable;
+        tableButton.textContent = showingTable ? 'Tree' : 'Table';
+        wrap.insertBefore(tableWrap, kids);
+        if (showingTable) {
+          toggle.textContent = '▾';
+          toggle.setAttribute('aria-expanded', 'true');
+          toggle.setAttribute('aria-label', 'Collapse value');
+          summary.title = 'Collapse value';
+        } else if (!opened) {
+          toggle.textContent = '▸';
+          toggle.setAttribute('aria-expanded', 'false');
+        }
+      });
+      head.appendChild(tableButton);
+    }
+
+    head.appendChild(copyButton(summaryText(node)));
+    wrap.appendChild(head);
+    wrap.appendChild(kids);
+
+    return wrap;
+  }
+
+  function arrayColumns(node) {
+    var columns = [];
+    node.e.forEach(function (entry) {
+      var child = entry[1];
+      if (child && child.t === 'obj') {
+        child.e.forEach(function (pair) {
+          if (columns.length < 20 && columns.indexOf(pair[0]) === -1) columns.push(pair[0]);
+        });
+      }
+    });
+    return columns;
+  }
+
+  function arrayTable(node) {
+    var columns = arrayColumns(node);
+    var rows = [];
+
+    for (var i = 0; i < node.e.length && rows.length < MAX_TABLE_CELLS; i++) {
+      var index = node.e[i][0];
+      var child = node.e[i][1];
+      var row = [index];
+
+      for (var c = 0; c < columns.length; c++) {
+        var cell = '';
+        if (child && child.t === 'obj') {
+          for (var k = 0; k < child.e.length; k++) {
+            if (child.e[k][0] === columns[c]) {
+              var found = child.e[k][1];
+              cell = found.t === 'p' ? found.c : found.s;
+              break;
+            }
+          }
+        }
+        row.push(cell);
+      }
+
+      rows.push(row);
+    }
+
+    return { cols: ['(index)'].concat(columns), rows: rows };
+  }
+
+  function buildTable(cols, rows, total) {
+    var wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+
+    var table = document.createElement('table');
+    table.className = 'vtable';
+
+    var head = document.createElement('thead');
+    var headRow = document.createElement('tr');
+    for (var c = 0; c < cols.length; c++) {
+      var th = document.createElement('th');
+      if (c === 0) th.className = 'idx';
+      th.textContent = cols[c];
+      headRow.appendChild(th);
+    }
+    head.appendChild(headRow);
+    table.appendChild(head);
+
+    var body = document.createElement('tbody');
+    var fragment = document.createDocumentFragment();
+    for (var r = 0; r < rows.length; r++) {
+      var tr = document.createElement('tr');
+      for (var cell = 0; cell < rows[r].length; cell++) {
+        var td = document.createElement('td');
+        if (cell === 0) td.className = 'idx';
+        td.textContent = rows[r][cell];
+        tr.appendChild(td);
+      }
+      fragment.appendChild(tr);
+    }
+    body.appendChild(fragment);
+    table.appendChild(body);
+    wrap.appendChild(table);
+
+    if (typeof total === 'number' && total > rows.length) {
+      var note = document.createElement('div');
+      note.className = 'more';
+      note.textContent = '… ' + (total - rows.length) + ' more';
+      wrap.appendChild(note);
+    }
+
+    return wrap;
+  }
+
+  function clearConsole() {    pendingLines = [];
     if (renderFrame !== null) {
       cancelAnimationFrame(renderFrame);
       renderFrame = null;
@@ -1162,6 +1889,7 @@ function workerMain() {
     truncationLine = null;
     promiseTexts = Object.create(null);
     tokenizedLines = [];
+    promiseNodes = [];
     outEl.textContent = '';
   }
 
@@ -1525,13 +2253,13 @@ function workerMain() {
       if (data.kind === 'logs') {
         var entries = data.entries || [];
         for (var i = 0; i < entries.length; i++) {
-          addLine(entries[i][0], entries[i][1]);
+          addLine(entries[i][0], entries[i][1], false, entries[i][2]);
         }
         return;
       }
 
       if (data.kind === 'log') {
-        addLine(data.level, data.text);
+        addLine(data.level, data.text, false, data.tree);
         return;
       }
 

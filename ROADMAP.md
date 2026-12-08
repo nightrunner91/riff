@@ -89,7 +89,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Keep the last 20 run snapshots in `localStorage`; restore any of them with one click.
   - Acceptance: after a reload, previous runs are still restorable.
 
-- [ ] **Real object inspector.**
+- [x] **Real object inspector.**
   - Collapsible nodes instead of flattened strings, with per-value copy.
   - Table view for arrays of objects.
   - Acceptance: a 200-key object can be explored without dumping it as one long line.

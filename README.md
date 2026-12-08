@@ -54,7 +54,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Stop button** — while a snippet is running, `Stop` terminates it immediately and the page stays responsive.
 - **Browser JavaScript semantics** — microtasks, timers, `queueMicrotask`, top-level `await` and `fetch` (including relative URLs) run in a worker.
 - **No DOM access** — `document`, `window` and browser UI APIs are unavailable inside the worker.
-- **Readable output** — multiple arguments, objects, arrays, `Map`, `Set`, dates, functions and errors are formatted as text; `Promise` lines update to `{<fulfilled>}` or `{<rejected>}`, and `WeakMap`/`WeakSet` are labelled instead of printing `{}`.
+- **Collapsible object inspector** — objects, arrays, `Map` and `Set` open one level at a time instead of becoming one long line; every value has its own copy button, and arrays of records get a table view. `Promise` lines update to `{<fulfilled>}` or `{<rejected>}`, and `WeakMap`/`WeakSet` are labelled instead of printing `{}`.
 - **Bounded output** — the console keeps the first 1000 lines and reports how many were dropped, so a runaway loop cannot flood the page.
 - **Useful error locations** — stack frames are rewritten to `your-code:line:column`.
 - **Keyboard-friendly editing** — run, comment, indent, outdent and auto-indent without leaving the editor.
@@ -182,7 +182,7 @@ The saved buffer and history belong to the browser profile and are not shared be
 ## How It Works
 
 1. `run()` clears the console and creates a fresh Web Worker from a Blob URL.
-2. The worker patches `console.*` and sends formatted records to the page with `postMessage` in batches. A logged `Promise` is sent as a placeholder and patched once it settles, so the line ends up showing `{<fulfilled>: …}` or `{<rejected>: …}`.
+2. The worker patches `console.*` and sends formatted records to the page with `postMessage` in batches. Structured values also carry a capped tree, which the page renders as collapsible nodes and a table for arrays of records. A logged `Promise` is sent as a placeholder and patched once it settles, so the line ends up showing `{<fulfilled>: …}` or `{<rejected>: …}`.
 3. The page appends log lines once per animation frame and stops at 1000 lines, showing how many lines were dropped.
 4. User code runs inside an async wrapper, which enables top-level `await`.
 5. Relative `fetch` paths are resolved against the page URL instead of the Blob URL.
@@ -230,10 +230,11 @@ Before committing, manually check:
 6. Run `for (;;) console.log(1)` and confirm that the page stays responsive while the console stops at 1000 lines and reports how many were dropped.
 7. Press `Copy link`, open the URL in a new tab, and confirm that the exact code and any non-ASCII characters are restored.
 8. Run a snippet, reload, open `History` and confirm that the run and its output come back with one click.
+9. Log a 200-key object and confirm that it stays folded, expands on click, and that `console.table` renders a grid.
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md), starting with a real object inspector. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md), starting with named snippets. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 
