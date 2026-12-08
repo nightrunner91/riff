@@ -46,7 +46,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Acceptance: "Copy link" produces a URL that restores the exact code in a new tab, with no server involved.
   - Acceptance: restoring a link does not overwrite the local buffer until the user runs or edits.
 
-- [ ] **Move deployment from GitHub Pages to Vercel.**
+- [x] **Move deployment from GitHub Pages to Vercel.**
   - Project settings: framework preset "Other", no build command, output directory is the repository root; production branch is `main`.
   - Add `.vercelignore` so docs, launcher scripts, workflows and scratch files are not published (`README*`, `ROADMAP.md`, `AGENTS.md`, `run.sh`, `riff.desktop`, `.github/`, `assets/test.js`).
   - Add `vercel.json` only if a concrete setting requires it; a plain static `index.html` needs no build.

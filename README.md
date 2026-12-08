@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Version-1.1.0-blue?style=for-the-badge" alt="Version">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License">
   <img src="https://img.shields.io/badge/Runtime-Browser-6da55f?style=for-the-badge" alt="Runtime">
-  <img src="https://img.shields.io/badge/Hosting-GitHub_Pages-6da55f?style=for-the-badge&logo=github" alt="Hosting">
+  <img src="https://img.shields.io/badge/Hosting-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Hosting">
 </p>
 
 ## Table of Contents
@@ -43,7 +43,7 @@ Riff is a small browser-based JavaScript playground. The page has exactly two wo
 
 Riff is designed for one short feedback loop: change a line, run the code, and see what the browser actually does. Every run starts in a fresh Web Worker, so timers and pending tasks from the previous run do not leak into the next result.
 
-The live version is available at [nightrunner91.github.io/riff](https://nightrunner91.github.io/riff/).
+The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-beta.vercel.app/).
 
 ## Features
 
@@ -70,7 +70,7 @@ The live version is available at [nightrunner91.github.io/riff](https://nightrun
 | Code execution | Sandboxed Web Worker created from a Blob URL |
 | Communication | `postMessage` |
 | Persistence | Browser `localStorage` |
-| Hosting | GitHub Pages |
+| Hosting | Vercel (static, no build) |
 | License | MIT |
 
 ## Project Structure
@@ -82,7 +82,8 @@ riff/
 │   ├── icon.svg                # Desktop launcher icon
 │   └── preview.png             # README preview
 ├── .github/workflows/
-│   └── pages.yml               # GitHub Pages deployment
+│   └── release.yml             # GitHub Releases only, no deployment
+├── .vercelignore               # Keeps docs and launcher files out of the site
 ├── run.sh                      # Optional local app-window launcher
 ├── riff.desktop                # Optional Linux desktop entry
 ├── README.md                   # English documentation
@@ -101,7 +102,7 @@ riff/
 
 ### Installation
 
-No installation is needed for the hosted version. Open the [live Riff page](https://nightrunner91.github.io/riff/) in a browser.
+No installation is needed for the hosted version. Open the [live Riff page](https://riff-nine-beta.vercel.app/) in a browser.
 
 To work with the source locally:
 
@@ -129,7 +130,7 @@ The launcher is a convenience for local use only. The primary version of Riff is
 
 ## Usage
 
-1. Open the [live app](https://nightrunner91.github.io/riff/).
+1. Open the [live app](https://riff-nine-beta.vercel.app/).
 2. Paste or write JavaScript in the editor.
 3. Press `Run` or `Ctrl+Enter` (`Cmd+Enter` on macOS).
 4. Read the output in the console below the editor.
@@ -177,15 +178,17 @@ The worker cannot access the parent page, its DOM, `localStorage`, the clipboard
 
 ## Deployment
 
-The repository is deployed to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to `main`.
+The live site is hosted on Vercel and linked to this GitHub repository. A push to `main` publishes to production; any other branch or pull request gets a preview deployment with its own URL.
+
+The project uses the **Other** framework preset with no build command and the repository root as the output directory. [`.vercelignore`](.vercelignore) keeps documentation, launcher files, workflows and the scratch test file out of the deployment, so `/README.md` and `/ROADMAP.md` return `404` on the live site.
 
 To deploy your own fork:
 
-1. Enable **Settings → Pages → Source → GitHub Actions**.
-2. Push changes to `main`.
-3. GitHub Actions publishes the contents of the repository as a static site.
+1. Import the repository in Vercel with the **Other** preset, no build command and the root directory as output.
+2. Keep the production branch set to `main`.
+3. Push to `main` for production, or to any branch for a preview URL.
 
-No server, environment variables or build command is required.
+No server, environment variables or build step is required. GitHub Actions is used for releases only, not hosting.
 
 ## Development
 
@@ -203,7 +206,7 @@ Before committing, manually check:
 
 ## Roadmap
 
-The next steps are tracked in [ROADMAP.md](ROADMAP.md): a real object inspector, a move to Vercel hosting, and a smoke test in CI. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
+The next steps are tracked in [ROADMAP.md](ROADMAP.md): a real object inspector and a smoke test in CI. Riff stays a general-purpose playground; deeper execution insight is an optional mode, not the point of the project. Coding agents should treat that file as the source of truth and pick the next unchecked item in the current phase.
 
 ## License
 

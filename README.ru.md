@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Version-1.1.0-blue?style=for-the-badge" alt="Версия">
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="Лицензия">
   <img src="https://img.shields.io/badge/Runtime-Browser-6da55f?style=for-the-badge" alt="Среда выполнения">
-  <img src="https://img.shields.io/badge/Hosting-GitHub_Pages-6da55f?style=for-the-badge&logo=github" alt="Хостинг">
+  <img src="https://img.shields.io/badge/Hosting-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white" alt="Хостинг">
 </p>
 
 ## Содержание
@@ -43,7 +43,7 @@ Riff — небольшая JavaScript-песочница, работающая 
 
 Riff создан для короткого цикла обратной связи: измени строку, запусти код и посмотри, что на самом деле делает браузер. Каждый запуск начинается в новом Web Worker, поэтому таймеры и незавершённые задачи предыдущего запуска не попадают в следующий результат.
 
-Рабочая версия доступна по адресу [nightrunner91.github.io/riff](https://nightrunner91.github.io/riff/).
+Рабочая версия доступна по адресу [riff-nine-beta.vercel.app](https://riff-nine-beta.vercel.app/).
 
 ## Возможности
 
@@ -70,7 +70,7 @@ Riff создан для короткого цикла обратной связ
 | Выполнение кода | Изолированный Web Worker из Blob URL |
 | Обмен данными | `postMessage` |
 | Сохранение | Браузерный `localStorage` |
-| Хостинг | GitHub Pages |
+| Хостинг | Vercel (статика, без сборки) |
 | Лицензия | MIT |
 
 ## Структура проекта
@@ -82,7 +82,8 @@ riff/
 │   ├── icon.svg                # Иконка desktop launcher
 │   └── preview.png             # Превью для README
 ├── .github/workflows/
-│   └── pages.yml               # Деплой на GitHub Pages
+│   └── release.yml             # Только GitHub Releases, без деплоя
+├── .vercelignore               # Не пускает доки и launcher в сайт
 ├── run.sh                      # Необязательный запуск в отдельном окне
 ├── riff.desktop                # Необязательная запись приложения Linux
 ├── README.md                   # Документация на английском
@@ -101,7 +102,7 @@ riff/
 
 ### Установка
 
-Для размещённой версии установка не нужна. Открой [рабочую версию Riff](https://nightrunner91.github.io/riff/) в браузере.
+Для размещённой версии установка не нужна. Открой [рабочую версию Riff](https://riff-nine-beta.vercel.app/) в браузере.
 
 Чтобы работать с исходниками локально:
 
@@ -129,7 +130,7 @@ Launcher нужен только для локального использов�
 
 ## Использование
 
-1. Открой [рабочее приложение](https://nightrunner91.github.io/riff/).
+1. Открой [рабочее приложение](https://riff-nine-beta.vercel.app/).
 2. Вставь или напиши JavaScript в редакторе.
 3. Нажми `Run` или `Ctrl+Enter` (`Cmd+Enter` на macOS).
 4. Читай вывод в консоли под редактором.
@@ -177,15 +178,17 @@ Worker не имеет доступа к родительской страниц
 
 ## Развёртывание
 
-Репозиторий публикуется на GitHub Pages workflow-файлом [`.github/workflows/pages.yml`](.github/workflows/pages.yml) при каждом push в `main`.
+Живой сайт размещён на Vercel и связан с этим репозиторием GitHub. Push в `main` публикует production-версию; любая другая ветка или pull request получает preview-деплой с собственным URL.
+
+Проект использует пресет **Other**, без build-команды и с корнем репозитория в качестве output-каталога. [`.vercelignore`](.vercelignore) не пускает в деплой документацию, launcher-файлы, workflow и черновой тестовый файл, поэтому `/README.md` и `/ROADMAP.md` на живом сайте возвращают `404`.
 
 Чтобы опубликовать собственный fork:
 
-1. Включи **Settings → Pages → Source → GitHub Actions**.
-2. Отправь изменения в `main`.
-3. GitHub Actions опубликует содержимое репозитория как статический сайт.
+1. Импортируй репозиторий в Vercel с пресетом **Other**, без build-команды и с корнем репозитория в качестве output.
+2. Оставь production-веткой `main`.
+3. Push в `main` даёт production, push в любую другую ветку — preview URL.
 
-Сервер, переменные окружения и команда сборки не нужны.
+Сервер, переменные окружения и шаг сборки не нужны. GitHub Actions используется только для релизов, не для хостинга.
 
 ## Разработка
 
@@ -203,7 +206,7 @@ Worker не имеет доступа к родительской страниц
 
 ## Планы
 
-Следующие шаги ведутся в [ROADMAP.md](ROADMAP.md): настоящий инспектор объектов, переезд на хостинг Vercel и smoke-тест в CI. Riff остаётся универсальной песочницей; более глубокий разбор выполнения — необязательный режим, а не смысл проекта. Кодинг-агенты должны считать этот файл источником правды и брать следующую неотмеченную задачу текущей фазы.
+Следующие шаги ведутся в [ROADMAP.md](ROADMAP.md): настоящий инспектор объектов и smoke-тест в CI. Riff остаётся универсальной песочницей; более глубокий разбор выполнения — необязательный режим, а не смысл проекта. Кодинг-агенты должны считать этот файл источником правды и брать следующую неотмеченную задачу текущей фазы.
 
 ## Лицензия
 
