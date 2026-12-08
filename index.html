@@ -68,10 +68,11 @@
   #toolbar {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    height: 58px;
-    padding: 0 16px;
+    gap: 8px 10px;
+    min-height: 58px;
+    padding: 8px 16px;
     background: var(--panel);
     border-top: 1px solid var(--line);
     font-size: 12px;
@@ -79,6 +80,10 @@
   }
 
   #toolbar .grow { flex: 1 1 auto; }
+
+  /* Buttons keep their label width and wrap to a second row instead of
+     shrinking until the text spills out of the toolbar. */
+  #toolbar .btn { flex: 0 0 auto; }
 
   .btn {
     font: inherit;
@@ -251,6 +256,7 @@
     flex: 0 0 6px;
     cursor: row-resize;
     background: #17171a;
+    touch-action: none;
   }
 
   #gutter:hover,
@@ -692,6 +698,60 @@
   }
 
   .name-hint.bad { color: var(--err); }
+
+  /* ---------- small screens ---------- */
+
+  /* Follow the visible viewport so mobile browser chrome does not hide the
+     console below the fold. */
+  @supports (height: 100dvh) {
+    html, body { height: 100dvh; }
+  }
+
+  @media (max-width: 900px) {
+    #toolbar .tip { display: none; }
+  }
+
+  @media (max-width: 640px) {
+    #toolbar {
+      gap: 6px;
+      padding: 8px 10px;
+    }
+
+    #toolbar .btn { padding: 0 10px; }
+
+    /* 16px keeps iOS Safari from zooming the page when the editor is focused. */
+    #editor {
+      --lines-w: 30px;
+      font-size: 16px;
+    }
+
+    #editor > pre,
+    #editor > textarea {
+      padding: 10px 8px 48px calc(var(--lines-w) + 8px);
+      line-height: 22px;
+    }
+
+    #lines {
+      padding-right: 8px;
+      font-size: 16px;
+      line-height: 22px;
+    }
+
+    #gutter { flex-basis: 10px; }
+
+    .line { padding: 1px 8px 1px 8px; }
+
+    .card {
+      padding: 16px;
+      max-height: calc(100dvh - 40px);
+      overflow: auto;
+    }
+
+    .card .actions { flex-wrap: wrap; }
+
+    .runs { max-height: 38vh; }
+    .snippets { max-height: 34vh; }
+  }
 
 </style>
 </head>
@@ -3034,25 +3094,33 @@ function workerMain() {
 
   var drag = null;
 
-  document.getElementById('gutter').addEventListener('mousedown', function (event) {
+  /* Pointer events cover mouse, pen and touch, so the splitter can be dragged
+     on a phone as well as a desktop. */
+  var gutterEl = document.getElementById('gutter');
+
+  gutterEl.addEventListener('pointerdown', function (event) {
     event.preventDefault();
     drag = { y: event.clientY, height: editorEl.getBoundingClientRect().height };
     document.body.classList.add('dragging');
+    if (gutterEl.setPointerCapture) gutterEl.setPointerCapture(event.pointerId);
   });
 
-  window.addEventListener('mousemove', function (event) {
+  window.addEventListener('pointermove', function (event) {
     if (!drag) return;
     var max = window.innerHeight - 120;
     var height = Math.max(60, Math.min(max, drag.height + event.clientY - drag.y));
     editorEl.style.flex = '0 0 ' + height + 'px';
   });
 
-  window.addEventListener('mouseup', function () {
+  function endDrag() {
     if (!drag) return;
     drag = null;
     document.body.classList.remove('dragging');
     store.set(K_SPLIT, String(editorEl.getBoundingClientRect().height));
-  });
+  }
+
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 
   /* ---------------- init ---------------- */
 

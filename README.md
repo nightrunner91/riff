@@ -64,6 +64,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 - **Export** — `Export` downloads the buffer as `snippet-YYYYMMDD-HHMMSS.js` through a Blob URL, or copies the console as plain text. Both actions stay in the tab: nothing is uploaded and no extra permission is requested.
 - **Shareable links** — `Copy link` compresses the snippet into the URL fragment, so the exact code reopens in another tab with no server.
 - **Installable and offline** — a web app manifest and a service worker cache the shell on the first visit, so the page reopens with the network disabled and the browser can install it as a standalone app.
+- **Works on a phone** — the toolbar wraps instead of overflowing, the editor and console stay reachable down to a 390 px viewport, and the splitter can be dragged with touch.
 - **Static and dependency-free** — the app itself is one HTML page; the manifest, service worker and icons are static files served next to it. No build step, backend or account.
 
 ## Tech Stack
@@ -101,6 +102,7 @@ riff/
 │   ├── server.js               # Dependency-free static server for the tests
 │   ├── export.spec.js          # Blob download and console-output copy
 │   ├── history.spec.js         # Run history restore and 20-run cap
+│   ├── mobile.spec.js          # 390 px layout, dialogs and console scrolling
 │   ├── pwa.spec.js             # Manifest, installability and offline reload
 │   ├── snippets.spec.js        # Named snippet save, reload, rename and delete
 │   └── smoke.spec.js           # Console order and error-line mapping
@@ -175,6 +177,8 @@ After the first online visit the service worker caches the app shell. Reloading 
 
 Each run has a hard 3-second budget. A snippet that is still busy after that is stopped with an error message. While a run is active, `Run` is disabled and `Stop` is shown; press `Stop` to terminate the worker immediately.
 
+On a phone the layout keeps working. The toolbar wraps onto a second row rather than pushing buttons off the screen, the keyboard tip is hidden, and the editor uses a larger font so mobile Safari does not zoom on focus. The console scrolls normally and every dialog opens fully inside the viewport. Riff is still designed for a keyboard and a larger screen: the editor is the place to do real work.
+
 ### Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -184,7 +188,7 @@ Each run has a hard 3-second budget. A snippet that is still busy after that is 
 | `Tab` | Indent by two spaces |
 | `Shift` + `Tab` | Outdent |
 | `Enter` | Auto-indent and open blocks between matching brackets |
-| Drag the bar between panes | Resize the editor and console |
+| Drag the bar between panes | Resize the editor and console (mouse or touch) |
 
 ## Configuration
 
@@ -258,6 +262,7 @@ Before committing, manually check:
 10. Save a snippet, reload, open it, and confirm that the previous buffer comes back after another reload until you edit or run the snippet.
 11. Open `Export`, download the `.js` file and confirm that it matches the buffer; copy the output and confirm the text and truncation notice.
 12. Load the page online, switch DevTools to offline and reload: the editor opens and a snippet runs. Confirm the browser offers to install Riff.
+13. Open DevTools device mode at 390 px wide: every toolbar button is visible and clickable, nothing scrolls sideways, `History`, `Snippets` and `Export` fit, and the console scrolls.
 
 ## Roadmap
 

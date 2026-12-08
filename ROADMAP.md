@@ -111,9 +111,9 @@ The goal of this phase is that the public page survives real users and looks int
   - Add a web app manifest and a service worker that caches the shell.
   - Acceptance: after the first visit, the app loads with the network disabled and can be installed.
 
-- [ ] **Small-screen behaviour.**
-  - Either make the layout usable on phones or show an explicit "built for desktop" notice.
-  - Acceptance: no unreachable controls or broken scrolling on a 390 px viewport.
+- [x] **Small-screen behaviour.**
+  - The toolbar wraps instead of shrinking its labels, the keyboard tip is hidden below 900 px, the editor uses 16 px text so mobile Safari does not zoom, and the splitter drags with pointer events (mouse or touch).
+  - Acceptance: no unreachable controls or broken scrolling on a 390 px viewport; `tests/mobile.spec.js` covers the toolbar, dialogs, console scroll and splitter.
 
 ---
 
