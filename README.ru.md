@@ -79,7 +79,7 @@ Riff создан для короткого цикла обратной связ
 riff/
 ├── index.html                  # Полное приложение
 ├── assets/
-│   ├── icon.svg                # Иконка desktop launcher
+│   ├── icon.svg                # Иконка Riff
 │   └── preview.png             # Превью для README
 ├── .github/workflows/
 │   └── release.yml             # Только GitHub Releases, без деплоя
@@ -125,6 +125,8 @@ xdg-open index.html
 chmod +x run.sh
 ./run.sh
 ```
+
+Launcher находит `index.html` относительно своего расположения, поэтому клон можно держать в любом каталоге и запускать под любым пользователем. Он берёт первый найденный Chromium-браузер (`brave`, `chromium`, `google-chrome` или `microsoft-edge`); другой можно задать через `RIFF_BROWSER=/path/to/browser`. `riff.desktop` так же находит `run.sh`, поэтому работает прямо из клона.
 
 Launcher нужен только для локального использования. Основная версия Riff — веб-страница.
 

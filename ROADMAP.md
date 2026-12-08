@@ -56,7 +56,7 @@ The goal of this phase is that the public page survives real users and looks int
   - Acceptance: pushing a branch produces a Vercel preview deployment.
   - Acceptance: no GitHub Pages workflow or Pages dependency remains.
 
-- [ ] **Portable local launcher.**
+- [x] **Portable local launcher.**
   - Remove absolute `/home/...` paths from `run.sh` and `riff.desktop`; resolve the script directory instead.
   - Acceptance: cloning the repo and running the launcher works on another machine and another user.
 

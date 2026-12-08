@@ -79,7 +79,7 @@ The live version is available at [riff-nine-beta.vercel.app](https://riff-nine-b
 riff/
 ├── index.html                  # Complete application
 ├── assets/
-│   ├── icon.svg                # Desktop launcher icon
+│   ├── icon.svg                # Riff icon
 │   └── preview.png             # README preview
 ├── .github/workflows/
 │   └── release.yml             # GitHub Releases only, no deployment
@@ -125,6 +125,8 @@ Linux users can also use the optional standalone-window launcher:
 chmod +x run.sh
 ./run.sh
 ```
+
+The launcher resolves `index.html` from its own location, so the clone can live anywhere and run under any user. It uses the first Chromium-based browser it finds (`brave`, `chromium`, `google-chrome` or `microsoft-edge`); set `RIFF_BROWSER=/path/to/browser` to pick another. `riff.desktop` finds `run.sh` the same way, so it works straight from the clone.
 
 The launcher is a convenience for local use only. The primary version of Riff is the web page.
 

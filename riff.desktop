@@ -4,8 +4,8 @@ Version=1.0
 Name=Riff
 GenericName=JavaScript scratchpad
 Comment=A pocket-sized JavaScript console
-Exec=/home/nikita/Projects/riff/run.sh
-Icon=/home/nikita/Projects/riff/assets/icon.svg
+Exec=sh -c "d=\\$(readlink -f \\"\\$1\\"); exec \\"\\$(dirname \\"\\$d\\")/run.sh\\"" _ %k
+Icon=text-x-javascript
 Terminal=false
 Categories=Development;IDE;
 Keywords=javascript;playground;console;sandbox;
